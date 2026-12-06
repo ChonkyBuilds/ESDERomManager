@@ -18,6 +18,8 @@
 
 namespace
 {
+constexpr int MediaIndexRole = Qt::UserRole + 1;
+
 QString formatDate(const QString& esdeDate)
 {
     // 19940101T000000
@@ -79,6 +81,11 @@ GameDetailsPanel::GameDetailsPanel(QWidget* parent)
         menu.exec(header->mapToGlobal(pos));
     });
     m_files->viewport()->installEventFilter(this); // also resized when a scroll bar appears
+    connect(m_files, &QTreeWidget::itemDoubleClicked, this, [this](QTreeWidgetItem* item) {
+        const QVariant media = item->data(0, MediaIndexRole);
+        if (media.isValid() && m_row >= 0)
+            Q_EMIT compareMediaRequested(m_row, media.toInt());
+    });
 
     auto* splitter = new QSplitter(Qt::Vertical, this);
     splitter->addWidget(m_image);
@@ -99,6 +106,7 @@ GameDetailsPanel::GameDetailsPanel(QWidget* parent)
 
 void GameDetailsPanel::clear()
 {
+    m_row = -1;
     m_imagePath.clear();
     m_pixmap = QPixmap();
     m_image->setPixmap(QPixmap());
@@ -137,6 +145,7 @@ void GameDetailsPanel::showRow(const GameTableModel* model, int sourceRow)
     const Game* g = model->game(sourceRow);
     if (!g || !lib)
         return;
+    m_row = sourceRow;
 
     // Preview image
     for (const QString& type : EsdeSystems::previewMediaTypes())
@@ -254,10 +263,14 @@ void GameDetailsPanel::showRow(const GameTableModel* model, int sourceRow)
     roms->setExpanded(true);
     missing = differing = 0;
     auto* media = new QTreeWidgetItem(m_files, {QStringLiteral("Media (%1)").arg(g->media.size()), Format::size(g->mediaSize)});
-    for (const MediaFile& m : g->media)
+    for (int i = 0; i < g->media.size(); ++i)
     {
+        const MediaFile& m = g->media[i];
         auto* item = new QTreeWidgetItem(media, {m.type + QLatin1Char('/') + m.relPath.section(QLatin1Char('/'), -1), Format::size(m.size)});
-        item->setToolTip(0, QDir::toNativeSeparators(lib->localMediaPath(*g, m)));
+        item->setData(0, MediaIndexRole, i);
+        item->setToolTip(0, QDir::toNativeSeparators(lib->localMediaPath(*g, m)) +
+                                (device ? QStringLiteral("\nDouble-click to compare it with the device's copy")
+                                        : QStringLiteral("\nDouble-click to preview it")));
         markFile(item, state.mediaFiles, DeviceStatus::mediaKey(*g, m), m.size, model->mediaTypes().contains(m.type));
     }
     if (onDevice)

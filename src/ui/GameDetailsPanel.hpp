@@ -18,6 +18,10 @@ public:
     void showRow(const GameTableModel* model, int sourceRow);
     void clear();
 
+Q_SIGNALS:
+    // A media file was double-clicked; mediaIndex is its index in Game::media.
+    void compareMediaRequested(int sourceRow, int mediaIndex);
+
 protected:
     void resizeEvent(QResizeEvent* event) override;
     bool eventFilter(QObject* watched, QEvent* event) override;
@@ -35,6 +39,7 @@ private:
     QTreeWidget* m_files = nullptr;
     QString m_imagePath;
     QPixmap m_pixmap;
+    int m_row = -1;
     bool m_userSizedColumns = false;
     bool m_fittingColumns = false;
 };

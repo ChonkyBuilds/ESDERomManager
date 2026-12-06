@@ -67,6 +67,23 @@ QString mediaKey(const Game& game, const MediaFile& media)
     return game.system + QLatin1Char('/') + media.type + QLatin1Char('/') + media.relPath;
 }
 
+QString deviceMediaKey(const Game& game, const MediaFile& media, const DeviceState& state)
+{
+    const QString exact = mediaKey(game, media);
+    if (state.mediaFiles.contains(exact))
+        return exact;
+    const QString prefix = game.system + QLatin1Char('/') + media.type + QLatin1Char('/');
+    const QString stem = RomGrouping::stem(media.relPath);
+    QString best;
+    for (auto it = state.mediaFiles.constBegin(); it != state.mediaFiles.constEnd(); ++it)
+    {
+        const QString& key = it.key();
+        if (key.startsWith(prefix) && RomGrouping::stem(key.mid(prefix.size())) == stem && (best.isEmpty() || key < best))
+            best = key;
+    }
+    return best;
+}
+
 GameDeviceStatus compute(const Game& game, const DeviceState& state, const QSet<QString>& mediaTypes)
 {
     GameDeviceStatus st;

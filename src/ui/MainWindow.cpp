@@ -11,6 +11,7 @@
 #include "ui/GameDetailsPanel.hpp"
 #include "ui/GameFilterProxy.hpp"
 #include "ui/GameTableModel.hpp"
+#include "ui/MediaCompareDialog.hpp"
 #include "ui/LibrarySetupDialog.hpp"
 #include "ui/SettingsDialog.hpp"
 #include "ui/SidebarTree.hpp"
@@ -243,6 +244,7 @@ void MainWindow::buildUi()
     centerLayout->addWidget(m_emptyHint);
 
     m_details = new GameDetailsPanel(this);
+    connect(m_details, &GameDetailsPanel::compareMediaRequested, this, &MainWindow::compareMedia);
 
     auto* splitter = new QSplitter(Qt::Horizontal, this);
     splitter->addWidget(m_sidebar);
@@ -695,6 +697,34 @@ void MainWindow::updateSummary()
         parts << QStringLiteral("<span style='color:#d83b3b'><b>not enough space</b></span>");
     m_pendingText->setText(parts.join(QStringLiteral(" · ")));
     updateActions();
+}
+
+void MainWindow::compareMedia(int sourceRow, int mediaIndex)
+{
+    const auto lib = m_model->library();
+    const Game* g = m_model->game(sourceRow);
+    if (!lib || !g || mediaIndex < 0 || mediaIndex >= g->media.size())
+        return;
+    const MediaFile& m = g->media[mediaIndex];
+    MediaCompareRequest request;
+    request.title = QStringLiteral("%1 · %2").arg(g->name, m.type);
+    request.localPath = lib->localMediaPath(*g, m);
+    if (m_model->hasDevice())
+    {
+        request.serial = m_device->currentSerial();
+        const DeviceState& state = m_model->deviceState();
+        const QString key = DeviceStatus::deviceMediaKey(*g, m, state);
+        if (!key.isEmpty())
+        {
+            request.remotePath = m_device->profile().effectiveMediaDir() + QLatin1Char('/') + key;
+            request.remoteSize = state.mediaFiles.value(key);
+        }
+    }
+    if (!m_previewCache)
+        m_previewCache = std::make_unique<MediaPreviewCache>();
+    auto* dialog = new MediaCompareDialog(request, m_previewCache.get(), this);
+    dialog->setAttribute(Qt::WA_DeleteOnClose);
+    dialog->open(); // window-modal: one comparison at a time
 }
 
 void MainWindow::updateDetails()

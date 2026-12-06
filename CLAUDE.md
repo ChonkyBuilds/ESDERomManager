@@ -150,6 +150,10 @@ tested. The app target adds the UI. Keep new non-UI logic in `erm_core` with a t
   - The columns are auto-fitted until the user resizes one, and "Reset column widths" is in the header menu.
   - The Device column of each file shows ✔, `missing`, `different size` or `not synced` (a media type turned off
     in the Sync settings).
+  - Double-clicking a media file emits `compareMediaRequested`; `MainWindow::compareMedia` opens a
+    `MediaCompareDialog`. Device copies are pulled (`DeviceStatus::deviceMediaKey` also matches another extension)
+    into `MediaPreviewCache`, a `QTemporaryDir` with its own thread pool that `MainWindow` owns, so it goes on close.
+    There is no Qt Multimedia: videos open in the system player.
 - **`MainWindow::showTableMenu`** offers "Sync only this game / the N selected games", which goes through
   `startScopedSync`.
 - **`FileManagerWidget`** is a lazy tree on a `QStandardItemModel` and a `QSortFilterProxyModel`.

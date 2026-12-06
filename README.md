@@ -12,6 +12,9 @@ or deletes the ROMs, their scraped media, the gamelist metadata (including custo
   filters, and a details panel with cover art, metadata and file list.
 - **Device state.** Every game shows whether it is on the device, missing files or media, or only on the device.
   Games found only on the device can be kept or deleted like any other.
+- **Media compare.** Double-click a media file in the details panel to see the desktop and device versions side by
+  side, and whether they are identical. Videos and manuals open in your default player or viewer. Device copies are
+  fetched into a temporary folder that is removed when the app closes.
 - **Multi-file games are grouped.**
   - `.m3u`, `.cue`, `.gdi`, `.ccd`, `.mds` and `.toc` files take their discs and tracks with them.
   - Folders named like files (`Game.ps3`, `Game.wiiu`) are treated as one game.

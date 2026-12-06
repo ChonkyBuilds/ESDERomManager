@@ -13,6 +13,7 @@ class FileManagerWidget;
 class GameDetailsPanel;
 class GameFilterProxy;
 class GameTableModel;
+class MediaPreviewCache;
 class QAction;
 class QCheckBox;
 class QComboBox;
@@ -70,6 +71,7 @@ private:
     void showTableMenu(const QPoint& pos);
     void showHeaderMenu(const QPoint& pos);
     void showAbout();
+    void compareMedia(int sourceRow, int mediaIndex);
 
     DeviceController* m_device = nullptr;
     std::shared_ptr<const Library> m_library;
@@ -82,6 +84,7 @@ private:
     QTableView* m_table = nullptr;
     SidebarTree* m_sidebar = nullptr;
     GameDetailsPanel* m_details = nullptr;
+    std::unique_ptr<MediaPreviewCache> m_previewCache; // device media pulled for the compare dialog
     QTabWidget* m_tabs = nullptr;
     FileManagerWidget* m_files = nullptr;
     AppsWidget* m_apps = nullptr;

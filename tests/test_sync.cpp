@@ -110,6 +110,27 @@ private Q_SLOTS:
         QVERIFY(plan.systemsWithDeletions.contains(QStringLiteral("ps3")));
     }
 
+    void deviceMediaKey()
+    {
+        const Library lib = makeLibrary();
+        const Game& mario = lib.games[0];
+        const MediaFile& cover = mario.media[0]; // covers/Mario.png
+        DeviceState state;
+        state.valid = true;
+        QVERIFY(DeviceStatus::deviceMediaKey(mario, cover, state).isEmpty());
+
+        // Same stem in another type or system does not count.
+        state.mediaFiles.insert(QStringLiteral("snes/screenshots/Mario.png"), 10);
+        state.mediaFiles.insert(QStringLiteral("nes/covers/Mario.png"), 10);
+        state.mediaFiles.insert(QStringLiteral("snes/covers/Mario Kart.png"), 10);
+        QVERIFY(DeviceStatus::deviceMediaKey(mario, cover, state).isEmpty());
+
+        state.mediaFiles.insert(QStringLiteral("snes/covers/Mario.jpg"), 12);
+        QCOMPARE(DeviceStatus::deviceMediaKey(mario, cover, state), QStringLiteral("snes/covers/Mario.jpg"));
+        state.mediaFiles.insert(QStringLiteral("snes/covers/Mario.png"), 11);
+        QCOMPARE(DeviceStatus::deviceMediaKey(mario, cover, state), QStringLiteral("snes/covers/Mario.png"));
+    }
+
     void keepCheckedOrphan()
     {
         const Library lib = makeLibrary();
