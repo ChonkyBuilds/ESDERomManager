@@ -1,0 +1,137 @@
+name: Build and Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+env:
+  QT_VERSION: 6.9.1
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            platform: windows-x64
+          - os: ubuntu-22.04 # oldest supported glibc for the AppImage
+            platform: linux-x86_64
+          - os: macos-latest
+            platform: macos-universal
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # tags for `git describe`
+
+      - name: Cache Qt
+        uses: actions/cache@v4
+        with:
+          path: build/Qt
+          key: qt-${{ env.QT_VERSION }}-${{ runner.os }}-${{ runner.arch }}
+
+      - name: Set up Python (aqt)
+        if: runner.os != 'Windows'
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install aqt
+        if: runner.os != 'Windows'
+        run: python -m pip install aqtinstall
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev libfontconfig1-dev libfreetype-dev \
+            libxkbcommon-x11-0 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
+            libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1
+
+      - name: Configure CMake (Windows)
+        if: runner.os == 'Windows'
+        run: cmake -S . -B build -A x64 -DERM_QT_VERSION=${{ env.QT_VERSION }}
+
+      - name: Configure CMake (Linux)
+        if: runner.os == 'Linux'
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX=/usr -DERM_QT_VERSION=${{ env.QT_VERSION }}
+
+      - name: Configure CMake (macOS)
+        if: runner.os == 'macOS'
+        run: >
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DERM_QT_VERSION=${{ env.QT_VERSION }}
+          "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
+
+      - name: Build Project
+        run: cmake --build build --config Release --parallel
+
+      - name: Run Tests
+        working-directory: build
+        run: ctest -C Release --output-on-failure
+
+      - name: Package (Windows zip)
+        if: runner.os == 'Windows'
+        run: |
+          cmake --install build --config Release --prefix stage/ESDERomManager
+          Compress-Archive -Path stage/ESDERomManager -DestinationPath ESDERomManager-${{ github.ref_name }}-${{ matrix.platform }}.zip
+
+      - name: Package (macOS dmg)
+        if: runner.os == 'macOS'
+        run: |
+          cmake --install build --config Release --prefix stage
+          # macdeployqt rewrites the binaries; re-sign ad hoc so they still launch on Apple Silicon.
+          codesign --force --deep --sign - stage/ESDERomManager.app
+          ln -s /Applications stage/Applications
+          hdiutil create -volname "ESDE ROM Manager" -srcfolder stage -ov -format UDZO \
+            ESDERomManager-${{ github.ref_name }}-${{ matrix.platform }}.dmg
+
+      - name: Package (Linux AppImage)
+        if: runner.os == 'Linux'
+        run: |
+          DESTDIR="$PWD/AppDir" cmake --install build --config Release
+          wget -q https://github.com/linuxdeploy/linuxdeploy/releases/download/continuous/linuxdeploy-x86_64.AppImage
+          wget -q https://github.com/linuxdeploy/linuxdeploy-plugin-qt/releases/download/continuous/linuxdeploy-plugin-qt-x86_64.AppImage
+          chmod +x linuxdeploy*.AppImage
+          QT_PREFIX="$PWD/build/Qt/${QT_VERSION}/gcc_64"
+          export QMAKE="$QT_PREFIX/bin/qmake"
+          export LD_LIBRARY_PATH="$QT_PREFIX/lib:$LD_LIBRARY_PATH"
+          export APPIMAGE_EXTRACT_AND_RUN=1 # no FUSE needed on the runner
+          export OUTPUT="ESDERomManager-${{ github.ref_name }}-${{ matrix.platform }}.AppImage"
+          ./linuxdeploy-x86_64.AppImage --appdir AppDir --plugin qt --output appimage \
+            --desktop-file AppDir/usr/share/applications/esderommanager.desktop \
+            --icon-file AppDir/usr/share/icons/hicolor/256x256/apps/esderommanager.png
+
+      - name: Upload Package
+        uses: actions/upload-artifact@v4
+        with:
+          name: package-${{ matrix.platform }}
+          path: |
+            ESDERomManager-*.zip
+            ESDERomManager-*.dmg
+            ESDERomManager-*.AppImage
+          if-no-files-found: error
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download Packages
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/*
+          name: ESDERomManager-${{ github.ref_name }}
+          body: "Automated build for version ${{ github.ref_name }}"
+          draft: true

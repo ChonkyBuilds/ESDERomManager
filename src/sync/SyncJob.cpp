@@ -1,0 +1,328 @@
+#include "sync/SyncJob.hpp"
+
+#include "adb/AdbClient.hpp"
+#include "esde/Collections.hpp"
+#include "sync/MetadataBuilder.hpp"
+#include "util/Format.hpp"
+#include "util/ShellQuote.hpp"
+
+#include <QFileInfo>
+#include <QMap>
+
+namespace
+{
+const QString kEsdePackage = QStringLiteral("org.es_de.frontend");
+}
+
+SyncJob::SyncJob(QString serial, std::shared_ptr<const Library> library, DeviceProfile profile, SyncPlan plan,
+                 SyncOptions options, QObject* parent)
+    : DeviceJob(std::move(serial), parent)
+    , m_library(std::move(library))
+    , m_profile(std::move(profile))
+    , m_plan(std::move(plan))
+    , m_options(std::move(options))
+{
+}
+
+bool SyncJob::run(QString* summary)
+{
+    setTotals(m_plan.pushBytes(), m_plan.pushes.size());
+
+    if (m_options.forceStopEsde)
+    {
+        info(QStringLiteral("Closing ES-DE on the device so it does not overwrite the new metadata..."));
+        AdbClient::shell(m_serial, QStringLiteral("am force-stop %1").arg(kEsdePackage), 15000);
+    }
+
+    // 1. Deletions first, to free space.
+    bool ok = true;
+    if (!m_plan.deleteDirs.isEmpty() || !m_plan.deleteFiles.isEmpty())
+    {
+        setCurrent(QStringLiteral("Deleting files..."));
+        info(QStringLiteral("Deleting %1 (%2)").arg(Format::count(m_plan.deleteGames.size(), QStringLiteral("game"))).arg(Format::size(m_plan.freedBytes)));
+        ok &= runShellBatches(QStringLiteral("rm -rf --"), m_plan.deleteDirs, QStringLiteral("folders"));
+        ok &= runShellBatches(QStringLiteral("rm -f --"), m_plan.deleteFiles, QStringLiteral("files"));
+        if (m_options.cleanEmptyFolders)
+            cleanEmptyFolders();
+    }
+    if (isCancelled())
+    {
+        *summary = QStringLiteral("Cancelled");
+        return false;
+    }
+
+    // 2. Copy ROMs and media.
+    int failures = 0;
+    if (!m_plan.pushes.isEmpty())
+    {
+        info(QStringLiteral("Copying %1 (%2)").arg(Format::count(m_plan.pushes.size(), QStringLiteral("file"))).arg(Format::size(m_plan.pushBytes())));
+        pushFiles(&failures);
+    }
+    if (isCancelled())
+    {
+        *summary = QStringLiteral("Cancelled");
+        return false;
+    }
+
+    // 3. Metadata.
+    if (m_options.syncGamelists)
+    {
+        setCurrent(QStringLiteral("Writing gamelists..."));
+        syncGamelists();
+    }
+    if (m_options.syncCollections)
+    {
+        setCurrent(QStringLiteral("Writing collections..."));
+        syncCollections();
+    }
+    setCurrent(QString());
+
+    QStringList parts;
+    if (!m_plan.copyGames.isEmpty())
+        parts << QStringLiteral("%1 copied").arg(m_plan.copyGames.size());
+    if (!m_plan.updateGames.isEmpty())
+        parts << QStringLiteral("%1 updated").arg(m_plan.updateGames.size());
+    if (!m_plan.deleteGames.isEmpty())
+        parts << QStringLiteral("%1 deleted").arg(m_plan.deleteGames.size());
+    if (parts.isEmpty())
+        parts << QStringLiteral("metadata refreshed");
+    if (failures > 0)
+        parts << QStringLiteral("%1 failed").arg(Format::count(failures, QStringLiteral("file")));
+    *summary = QStringLiteral("Sync finished: ") + parts.join(QStringLiteral(", "));
+    return ok && failures == 0;
+}
+
+bool SyncJob::runShellBatches(const QString& prefix, const QStringList& paths, const QString& what)
+{
+    if (paths.isEmpty())
+        return true;
+    bool ok = true;
+    const QStringList commands = Shell::batchCommands(prefix, paths);
+    for (const QString& cmd : commands)
+    {
+        const ShellResult r = AdbClient::shell(m_serial, cmd, 300000);
+        if (!r.ok)
+        {
+            error(QStringLiteral("Deleting %1 failed: %2").arg(what, r.error));
+            ok = false;
+        }
+        else if (r.exitCode != 0)
+        {
+            warn(QStringLiteral("Some %1 could not be deleted: %2").arg(what, r.err().trimmed()));
+        }
+    }
+    return ok;
+}
+
+void SyncJob::cleanEmptyFolders()
+{
+    QStringList cmds;
+    for (const QString& sys : m_plan.systemsWithDeletions)
+    {
+        cmds << QStringLiteral("find %1 -mindepth 1 -depth -type d -empty -delete 2>/dev/null")
+                    .arg(Shell::quote(m_profile.romDir + QLatin1Char('/') + sys));
+        cmds << QStringLiteral("find %1 -mindepth 2 -depth -type d -empty -delete 2>/dev/null")
+                    .arg(Shell::quote(m_profile.effectiveMediaDir() + QLatin1Char('/') + sys));
+    }
+    if (!cmds.isEmpty())
+        AdbClient::shell(m_serial, cmds.join(QStringLiteral("; ")), 120000);
+}
+
+bool SyncJob::pushFiles(int* failures)
+{
+    AdbSync sync(m_serial);
+    QString err;
+    if (!sync.open(&err))
+    {
+        error(QStringLiteral("Cannot open a file transfer session: %1").arg(err));
+        *failures = m_plan.pushes.size();
+        return false;
+    }
+
+    for (const PushOp& op : m_plan.pushes)
+    {
+        if (isCancelled())
+            return false;
+        const QString shortName = op.remotePath.mid(op.kind == PushOp::Rom ? m_profile.romDir.size() + 1
+                                                                            : m_profile.effectiveMediaDir().size() + 1);
+        setCurrent(shortName);
+        if (!sync.isOpen() && !sync.open(&err))
+        {
+            error(QStringLiteral("Lost connection to the device: %1").arg(err));
+            ++*failures;
+            continue;
+        }
+        if (!QFileInfo::exists(op.localPath))
+        {
+            error(QStringLiteral("Missing local file: %1").arg(op.localPath));
+            ++*failures;
+            addBytes(op.size);
+            itemDone();
+            continue;
+        }
+        qint64 sent = 0;
+        const bool ok = sync.push(op.localPath, op.remotePath, [this, &sent](qint64 delta) {
+            sent += delta;
+            addBytes(delta);
+            return !isCancelled();
+        }, &err);
+        if (!ok)
+        {
+            if (sync.wasCancelled() || isCancelled())
+            {
+                // Remove the partial file.
+                AdbClient::shell(m_serial, QStringLiteral("rm -f -- %1").arg(Shell::quote(op.remotePath)), 15000);
+                return false;
+            }
+            error(QStringLiteral("Failed to copy %1: %2").arg(shortName, err));
+            ++*failures;
+            addBytes(op.size - sent);
+        }
+        itemDone();
+    }
+    return true;
+}
+
+void SyncJob::syncGamelists()
+{
+    // Systems that exist on the device after the sync, plus those that lost games.
+    QSet<QString> systems = m_plan.systemsWithDeletions;
+    for (const QString& path : m_plan.finalRomPaths)
+    {
+        if (!path.contains(QLatin1Char('/')))
+            systems.insert(path);
+    }
+    if (m_plan.scoped)
+        systems.intersect(m_plan.scopedSystems);
+
+    QHash<QString, QSet<QString>> desired;
+    for (const QString& key : m_plan.desiredDesktopKeys)
+    {
+        const int slash = key.indexOf(QLatin1Char('/'));
+        desired[key.left(slash)].insert(key.mid(slash + 1));
+    }
+    QHash<QString, QSet<QString>> desktopAll;
+    for (const Game& g : m_library->games)
+        desktopAll[g.system].insert(g.relPath);
+
+    AdbSync sync(m_serial);
+    QString err;
+    if (!sync.open(&err))
+    {
+        error(QStringLiteral("Cannot write gamelists: %1").arg(err));
+        return;
+    }
+
+    int written = 0;
+    QStringList sorted(systems.begin(), systems.end());
+    sorted.sort();
+    for (const QString& sys : sorted)
+    {
+        if (isCancelled())
+            return;
+        const QString remote = m_profile.esdeDir + QStringLiteral("/gamelists/") + sys + QStringLiteral("/gamelist.xml");
+        QByteArray current;
+        bool notFound = false;
+        if (!sync.isOpen())
+            sync.open(&err);
+        const bool hadFile = sync.pullData(remote, &current, &err, &notFound);
+        if (!hadFile && !notFound)
+        {
+            // Not "no such file": e.g. the folder does not exist; treat as absent.
+            current.clear();
+        }
+        Gamelist deviceList;
+        bool deviceParsed = false;
+        if (hadFile)
+        {
+            QString parseError;
+            deviceParsed = Gamelist::parse(current, &deviceList, &parseError);
+            if (!deviceParsed)
+                warn(QStringLiteral("Gamelist on the device for %1 is invalid (%2); rewriting it.").arg(sys, parseError));
+        }
+
+        const SystemInfo* info = m_library->system(sys);
+        const Gamelist* desktopList = (info && info->hasGamelist) ? &info->gamelist : nullptr;
+        const Gamelist built = MetadataBuilder::buildGamelist(
+            desktopList, deviceParsed ? &deviceList : nullptr, desired.value(sys), desktopAll.value(sys),
+            [this, &sys](const QString& rel) { return m_plan.finalRomPaths.contains(sys + QLatin1Char('/') + rel); },
+            m_options.preservePlayStats);
+
+        if (!hadFile && built.isEmpty())
+            continue;
+        const QByteArray data = built.serialize();
+        if (hadFile && data == current)
+            continue;
+        if (!sync.pushData(data, remote, &err))
+        {
+            error(QStringLiteral("Failed to write gamelist for %1: %2").arg(sys, err));
+            continue;
+        }
+        ++written;
+    }
+    info(QStringLiteral("Gamelists updated: %1").arg(written));
+}
+
+void SyncJob::syncCollections()
+{
+    if (m_library->collections.isEmpty())
+        return;
+    AdbSync sync(m_serial);
+    QString err;
+    if (!sync.open(&err))
+    {
+        error(QStringLiteral("Cannot write collections: %1").arg(err));
+        return;
+    }
+    const QString dir = m_profile.esdeDir + QStringLiteral("/collections");
+    auto onDevice = [this](const QString& key) { return m_plan.finalRomPaths.contains(key); };
+    auto isDesktop = [this](const QString& key) { return m_library->gameIndex.contains(key); };
+
+    QStringList nonEmpty;
+    int written = 0;
+    for (auto it = m_library->collections.constBegin(); it != m_library->collections.constEnd(); ++it)
+    {
+        const QString remote = dir + QLatin1Char('/') + Collections::fileNameFromName(it.key());
+        QByteArray current;
+        bool notFound = false;
+        if (!sync.isOpen())
+            sync.open(&err);
+        const bool hadFile = sync.pullData(remote, &current, &err, &notFound);
+        const QStringList deviceKeys = hadFile ? Collections::parse(current, m_profile.romDir) : QStringList();
+        const QStringList keys = MetadataBuilder::buildCollection(it.value(), deviceKeys, onDevice, isDesktop);
+        if (!keys.isEmpty())
+            nonEmpty << it.key();
+        if (!hadFile && keys.isEmpty())
+            continue;
+        const QByteArray data = Collections::serialize(keys);
+        if (hadFile && data == current)
+            continue;
+        if (!sync.pushData(data, remote, &err))
+        {
+            error(QStringLiteral("Failed to write collection %1: %2").arg(it.key(), err));
+            continue;
+        }
+        ++written;
+    }
+    info(QStringLiteral("Collections updated: %1").arg(written));
+
+    if (m_options.enableCollections && !nonEmpty.isEmpty())
+    {
+        const QString settingsPath = m_profile.esdeDir + QStringLiteral("/settings/es_settings.xml");
+        QByteArray settings;
+        if (!sync.isOpen())
+            sync.open(&err);
+        if (sync.pullData(settingsPath, &settings, &err))
+        {
+            bool changed = false;
+            const QByteArray updated = MetadataBuilder::enableCustomCollections(settings, nonEmpty, &changed);
+            if (changed)
+            {
+                if (sync.pushData(updated, settingsPath, &err))
+                    info(QStringLiteral("Enabled the synced collections in ES-DE's settings."));
+                else
+                    warn(QStringLiteral("Could not update es_settings.xml: %1").arg(err));
+            }
+        }
+    }
+}

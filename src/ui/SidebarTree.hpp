@@ -1,0 +1,36 @@
+#pragma once
+
+#include <QSet>
+#include <QTreeWidget>
+
+class GameTableModel;
+
+// Systems and custom collections. Selecting filters the game list; the
+// check boxes tick/untick every game of a system or collection.
+class SidebarTree : public QTreeWidget
+{
+    Q_OBJECT
+public:
+    explicit SidebarTree(QWidget* parent = nullptr);
+
+    void setModel(GameTableModel* model);
+    void rebuild();      // after the library changed
+    void updateCounts(); // after check states / device status changed
+
+    QSet<QString> selectedSystems() const;
+    QString selectedCollection() const;
+
+Q_SIGNALS:
+    void filterChanged();
+    void systemCheckRequested(const QString& system, bool checked);
+    void collectionCheckRequested(const QString& collection, bool checked);
+
+private:
+    void onItemChanged(QTreeWidgetItem* item, int column);
+
+    GameTableModel* m_gameModel = nullptr;
+    QTreeWidgetItem* m_allItem = nullptr;
+    QTreeWidgetItem* m_systemsRoot = nullptr;
+    QTreeWidgetItem* m_collectionsRoot = nullptr;
+    bool m_updating = false;
+};

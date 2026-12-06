@@ -1,0 +1,35 @@
+#pragma once
+
+#include "library/Library.hpp"
+
+#include <QStringList>
+
+#include <atomic>
+#include <functional>
+#include <memory>
+
+struct LibraryScanOptions
+{
+    QString romDir;
+    QString esdeDir;
+    QString mediaDir;
+    QStringList ignoredExtensions; // lower-case, without dot
+};
+
+namespace LibraryScanner
+{
+using Progress = std::function<void(const QString& status, int done, int total)>;
+
+// Scans the desktop ROM folder (one sub folder per ES-DE system), the ES-DE
+// gamelists, downloaded media and custom collections. Blocking.
+std::shared_ptr<Library> scan(const LibraryScanOptions& options, const Progress& progress = {},
+                              const std::atomic<bool>* cancel = nullptr);
+
+// Default ES-DE media folder for an ES-DE data folder, honouring the
+// MediaDirectory setting from settings/es_settings.xml.
+QString defaultMediaDir(const QString& esdeDir);
+// ROM folder configured in es_settings.xml (ROMDirectory), or empty.
+QString configuredRomDir(const QString& esdeDir);
+
+QStringList defaultIgnoredExtensions();
+} // namespace LibraryScanner
