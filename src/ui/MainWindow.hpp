@@ -8,6 +8,7 @@
 #include <memory>
 
 class AppsWidget;
+class BusyDialog;
 class DeviceController;
 class FileManagerWidget;
 class GameDetailsPanel;
@@ -84,6 +85,7 @@ private:
     QTableView* m_table = nullptr;
     SidebarTree* m_sidebar = nullptr;
     GameDetailsPanel* m_details = nullptr;
+    BusyDialog* m_busyDialog = nullptr; // while connecting to and reading the device
     std::unique_ptr<MediaPreviewCache> m_previewCache; // device media pulled for the compare dialog
     QTabWidget* m_tabs = nullptr;
     FileManagerWidget* m_files = nullptr;

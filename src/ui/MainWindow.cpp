@@ -4,6 +4,7 @@
 #include "library/LibraryScanner.hpp"
 #include "sync/SyncJob.hpp"
 #include "ui/AppsWidget.hpp"
+#include "ui/BusyDialog.hpp"
 #include "ui/DeviceController.hpp"
 #include "ui/DeviceManagerDialog.hpp"
 #include "ui/DevicePathsDialog.hpp"
@@ -75,6 +76,10 @@ MainWindow::MainWindow()
     connect(m_device, &DeviceController::stateChanged, this, &MainWindow::applyDeviceStateToModel);
     connect(m_device, &DeviceController::scanningChanged, this, [this](bool) { updateActions(); scheduleSummary(); });
     connect(m_device, &DeviceController::statusMessage, this, [this](const QString& m) { m_statusText->setText(m); });
+    m_busyDialog = new BusyDialog(this);
+    connect(m_device, &DeviceController::busyChanged, this,
+            [this]() { m_busyDialog->setBusy(m_device->isBusy(), m_device->busyText(), m_device->busyDetail()); });
+    connect(m_busyDialog, &BusyDialog::cancelRequested, m_device, &DeviceController::cancel);
     connect(m_device, &DeviceController::serverStatusChanged, this, [this](bool running, const QString& message) {
         if (!running)
             m_statusText->setText(message);

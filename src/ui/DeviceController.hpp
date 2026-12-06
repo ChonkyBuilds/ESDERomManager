@@ -55,6 +55,24 @@ public:
     }
     void refreshState();
 
+    // Connecting to the device (resolving its id) or reading its folders.
+    bool isBusy() const
+    {
+        return m_connecting || m_scanning;
+    }
+    QString busyText() const
+    {
+        return m_busyText;
+    }
+    QString busyDetail() const
+    {
+        return m_busyDetail;
+    }
+    // Stops waiting for the device's id or scan and deselects it, as before it was connected. adb calls already
+    // running finish in the background and their results are dropped. The device is not selected automatically
+    // again until it reconnects.
+    void cancel();
+
 Q_SIGNALS:
     void serverStatusChanged(bool running, const QString& message);
     void devicesChanged();
@@ -63,10 +81,13 @@ Q_SIGNALS:
     void stateChanged();
     void scanningChanged(bool scanning);
     void statusMessage(const QString& message);
+    void busyChanged();
 
 private:
     void startServer();
     void onDevicesChanged(const QVector<AdbDevice>& devices);
+    QString deviceName() const;
+    void setBusyText(const QString& text, const QString& detail = {});
 
     AdbDeviceTracker m_tracker;
     QString m_adbPath;
@@ -74,6 +95,10 @@ private:
     DeviceProfile m_profile;
     DeviceState m_state;
     bool m_scanning = false;
+    bool m_connecting = false;
+    QString m_busyText;
+    QString m_busyDetail;
+    QString m_dismissedSerial; // cancelled by the user
     bool m_rescanRequested = false;
     int m_profileRequest = 0;
 };

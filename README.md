@@ -25,6 +25,8 @@ or deletes the ROMs, their scraped media, the gamelist metadata (including custo
   - Custom collections are filtered to the games that are on the device and enabled in ES-DE's settings.
 - **Sync preview.** Before anything changes, you see what will be copied, updated and deleted, and the free space left.
 - **Device manager.** Wireless debugging pairing and connecting, with devices discovered over mDNS. USB devices work too.
+  While the app connects to a device and reads its files, a progress window shows what it is doing. Cancel
+  disconnects the app from the device.
 - **File manager** for the device: browse, upload and download (including drag and drop), new folder, rename, delete.
 - **App installer** for `.apk`, `.apks`, `.xapk` and `.apkm`. Splits that don't match the device's ABI are skipped,
   and OBB files are pushed to `Android/obb`. Installed apps can be uninstalled.

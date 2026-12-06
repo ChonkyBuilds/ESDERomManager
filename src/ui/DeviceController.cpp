@@ -6,6 +6,7 @@
 #include "app/AppSettings.hpp"
 
 #include <QFutureWatcher>
+#include <QPromise>
 #include <QtConcurrent>
 
 DeviceController::DeviceController(QObject* parent)
@@ -71,17 +72,31 @@ void DeviceController::onDevicesChanged(const QVector<AdbDevice>& devices)
     {
         setCurrentSerial(QString());
     }
-    if (m_serial.isEmpty())
+    QVector<AdbDevice> online;
+    bool dismissedOnline = false;
+    for (const AdbDevice& d : devices)
     {
-        QVector<AdbDevice> online;
-        for (const AdbDevice& d : devices)
+        if (d.isOnline())
         {
-            if (d.isOnline())
-                online << d;
+            online << d;
+            dismissedOnline |= d.serial == m_dismissedSerial;
         }
-        if (online.size() == 1)
-            setCurrentSerial(online.first().serial);
     }
+    // A cancelled device is not picked again automatically until it disconnects and comes back.
+    if (!dismissedOnline)
+        m_dismissedSerial.clear();
+    if (m_serial.isEmpty() && online.size() == 1 && online.first().serial != m_dismissedSerial)
+        setCurrentSerial(online.first().serial);
+}
+
+void DeviceController::cancel()
+{
+    if (!isBusy())
+        return;
+    const QString name = deviceName();
+    m_dismissedSerial = m_serial;
+    setCurrentSerial(QString());
+    Q_EMIT statusMessage(QStringLiteral("Cancelled connecting to %1").arg(name));
 }
 
 void DeviceController::setCurrentSerial(const QString& serial)
@@ -92,6 +107,16 @@ void DeviceController::setCurrentSerial(const QString& serial)
     m_profile = DeviceProfile();
     m_state = DeviceState();
     const int request = ++m_profileRequest;
+    // A scan still running belongs to the previous device: its result is dropped when it ends.
+    const bool wasScanning = m_scanning;
+    m_scanning = false;
+    m_rescanRequested = false;
+    if (!serial.isEmpty())
+        m_dismissedSerial.clear();
+    m_connecting = !serial.isEmpty();
+    setBusyText(QStringLiteral("Connecting to %1...").arg(deviceName()));
+    if (wasScanning)
+        Q_EMIT scanningChanged(false);
     Q_EMIT currentDeviceChanged();
     Q_EMIT stateChanged();
     if (serial.isEmpty())
@@ -110,9 +135,17 @@ void DeviceController::setCurrentSerial(const QString& serial)
             m_profile.name = dev.model;
         Q_EMIT currentDeviceChanged();
         if (!m_profile.isConfigured())
+        {
+            m_connecting = false; // before the Device folders dialog opens
+            Q_EMIT busyChanged();
             Q_EMIT profileNeeded();
+        }
         else
-            refreshState();
+        {
+            refreshState(); // starts the scan first, so the busy dialog doesn't flicker
+            m_connecting = false;
+            Q_EMIT busyChanged();
+        }
     });
     watcher->setFuture(QtConcurrent::run([serial]() {
         QString id = AdbClient::getprop(serial, QStringLiteral("ro.serialno"));
@@ -127,6 +160,21 @@ void DeviceController::setCurrentSerial(const QString& serial)
             id = serial;
         return id;
     }));
+}
+
+QString DeviceController::deviceName() const
+{
+    if (!m_profile.name.isEmpty())
+        return m_profile.name;
+    const AdbDevice dev = currentDevice();
+    return dev.model.isEmpty() ? QStringLiteral("the device") : dev.model;
+}
+
+void DeviceController::setBusyText(const QString& text, const QString& detail)
+{
+    m_busyText = text;
+    m_busyDetail = detail;
+    Q_EMIT busyChanged();
 }
 
 void DeviceController::setProfile(const DeviceProfile& profile)
@@ -148,6 +196,7 @@ void DeviceController::refreshState()
     }
     m_scanning = true;
     m_rescanRequested = false;
+    setBusyText(QStringLiteral("Reading files from %1...").arg(deviceName()));
     Q_EMIT scanningChanged(true);
     Q_EMIT statusMessage(QStringLiteral("Reading device contents..."));
 
@@ -161,31 +210,39 @@ void DeviceController::refreshState()
     const DeviceProfile profile = m_profile;
     const int request = m_profileRequest;
     auto* watcher = new QFutureWatcher<Result>(this);
+    connect(watcher, &QFutureWatcher<Result>::progressTextChanged, this, [this, request](const QString& text) {
+        if (m_scanning && request == m_profileRequest)
+            setBusyText(m_busyText, text);
+    });
     connect(watcher, &QFutureWatcher<Result>::finished, this, [this, watcher, request]() {
         Result r = watcher->result();
         watcher->deleteLater();
+        if (request != m_profileRequest)
+            return; // cancelled, or another device was selected, which owns m_scanning now
         m_scanning = false;
         Q_EMIT scanningChanged(false);
-        if (request == m_profileRequest)
+        Q_EMIT busyChanged();
+        if (r.ok)
         {
-            if (r.ok)
-            {
-                m_state = std::move(r.state);
-                Q_EMIT statusMessage(QStringLiteral("Device scanned: %1 in ROM folder").arg(Format::count(m_state.romFiles.size(), QStringLiteral("file"))));
-            }
-            else
-            {
-                m_state = DeviceState();
-                Q_EMIT statusMessage(QStringLiteral("Could not read the device: %1").arg(r.error));
-            }
-            Q_EMIT stateChanged();
+            m_state = std::move(r.state);
+            Q_EMIT statusMessage(QStringLiteral("Device scanned: %1 in ROM folder").arg(Format::count(m_state.romFiles.size(), QStringLiteral("file"))));
         }
+        else
+        {
+            m_state = DeviceState();
+            Q_EMIT statusMessage(QStringLiteral("Could not read the device: %1").arg(r.error));
+        }
+        Q_EMIT stateChanged();
         if (m_rescanRequested)
             refreshState();
     });
-    watcher->setFuture(QtConcurrent::run([serial, profile]() {
+    watcher->setFuture(QtConcurrent::run([serial, profile](QPromise<Result>& promise) {
+        // The scanner's steps become the busy dialog's detail line. A promise only reports rising progress values.
+        int step = 0;
+        promise.setProgressRange(0, 100);
         Result r;
-        r.ok = DeviceScanner::scan(serial, profile, &r.state, &r.error);
-        return r;
+        r.ok = DeviceScanner::scan(serial, profile, &r.state, &r.error,
+                                   [&](const QString& status) { promise.setProgressValueAndText(++step, status); });
+        promise.addResult(std::move(r));
     }));
 }

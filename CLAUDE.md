@@ -139,6 +139,14 @@ tested. The app target adds the UI. Keep new non-UI logic in `erm_core` with a t
 - **`DeviceController`**, in the GUI thread, owns the `AdbDeviceTracker` (an asynchronous socket), the current
   serial, profile and `DeviceState`. It uses request counters to drop stale async results. Keep that pattern:
   `m_profileRequest`, and the `m_loadTokens` in `FileManagerWidget`.
+- **Busy dialog:** while `DeviceController` resolves a device id or scans, `isBusy()` is true. `MainWindow` then
+  shows the modal `BusyDialog` (a painted spinner, the device name and the scanner's current step via
+  `QPromise` progress text). It appears at once and stays up at least 500 ms, so quick scans still show.
+  `m_connecting` is cleared before `profileNeeded`, so the Device folders dialog never opens underneath it.
+- **Cancel** (button, Escape or Alt+F4) calls `DeviceController::cancel()`, which deselects the device. The adb
+  calls can't be interrupted, so they finish in the background and their results are dropped by the request
+  counter. `setCurrentSerial` resets `m_scanning`, which always belongs to the current request. The cancelled
+  serial (`m_dismissedSerial`) isn't auto-selected again until it disconnects.
 
 ## UI notes
 

@@ -141,6 +141,7 @@ set(UI_SOURCES
     src/ui/GameFilterProxy.cpp
     src/ui/GameDetailsPanel.cpp
     src/ui/MediaCompareDialog.cpp
+    src/ui/BusyDialog.cpp
     src/ui/SidebarTree.cpp
     src/ui/LibrarySetupDialog.cpp
     src/ui/SettingsDialog.cpp
@@ -159,6 +160,7 @@ set(UI_HEADERS
     src/ui/GameFilterProxy.hpp
     src/ui/GameDetailsPanel.hpp
     src/ui/MediaCompareDialog.hpp
+    src/ui/BusyDialog.hpp
     src/ui/SidebarTree.hpp
     src/ui/LibrarySetupDialog.hpp
     src/ui/SettingsDialog.hpp
