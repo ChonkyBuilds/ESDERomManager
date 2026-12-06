@@ -2,6 +2,7 @@
 
 #include "adb/AdbClient.hpp"
 #include "app/AppSettings.hpp"
+#include "util/ShellQuote.hpp"
 #include "util/Format.hpp"
 
 #include <QCryptographicHash>
@@ -79,6 +80,7 @@ QString MediaPreviewCache::dir()
 MediaCompareDialog::MediaCompareDialog(const MediaCompareRequest& request, MediaPreviewCache* cache, QWidget* parent)
     : QDialog(parent)
     , m_request(request)
+    , m_cache(cache)
 {
     setWindowTitle(QStringLiteral("Compare media"));
     auto* layout = new QVBoxLayout(this);
@@ -100,7 +102,10 @@ MediaCompareDialog::MediaCompareDialog(const MediaCompareRequest& request, Media
     m_status = new QLabel(this);
     m_status->setWordWrap(true);
     auto* buttons = new QDialogButtonBox(QDialogButtonBox::Close, this);
+    m_close = buttons->button(QDialogButtonBox::Close);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
+    connect(m_local.sync, &QPushButton::clicked, this, &MediaCompareDialog::syncToDevice);
+    connect(m_device.sync, &QPushButton::clicked, this, &MediaCompareDialog::syncToDesktop);
     auto* bottom = new QHBoxLayout;
     bottom->addWidget(m_status, 1);
     bottom->addWidget(buttons);
@@ -126,6 +131,7 @@ MediaCompareDialog::MediaCompareDialog(const MediaCompareRequest& request, Media
         m_device.view->setToolTip(request.remotePath);
         startPull(cache);
     }
+    updateSyncButtons();
 }
 
 MediaCompareDialog::~MediaCompareDialog()
@@ -150,6 +156,7 @@ QWidget* MediaCompareDialog::createSide(Side& side, const QString& heading)
     side.info->setTextInteractionFlags(Qt::TextSelectableByMouse);
     side.open = new QPushButton(QStringLiteral("Open"), box);
     side.open->hide();
+    side.sync = new QPushButton(QStringLiteral("Sync using this version"), box);
     connect(side.open, &QPushButton::clicked, this, [this, &side]() {
         if (!QDesktopServices::openUrl(QUrl::fromLocalFile(side.path)))
             QMessageBox::warning(this, windowTitle(),
@@ -157,7 +164,11 @@ QWidget* MediaCompareDialog::createSide(Side& side, const QString& heading)
     });
     layout->addWidget(side.view, 1);
     layout->addWidget(side.info);
-    layout->addWidget(side.open, 0, Qt::AlignLeft);
+    auto* buttons = new QHBoxLayout;
+    buttons->addWidget(side.open);
+    buttons->addStretch();
+    buttons->addWidget(side.sync);
+    layout->addLayout(buttons);
     return box;
 }
 
@@ -256,6 +267,7 @@ void MediaCompareDialog::startPull(MediaPreviewCache* cache)
         showMessage(m_device, QStringLiteral("Cannot create a temporary folder for the device's copy"));
         return;
     }
+    m_pulling = true;
     showMessage(m_device, QStringLiteral("Copying from the device..."));
     m_device.view->setToolTip(m_request.remotePath);
     m_status->setText(QStringLiteral("Copying the device's file (%1)...").arg(Format::size(m_request.remoteSize)));
@@ -328,18 +340,164 @@ void MediaCompareDialog::pullFinished()
 {
     if (m_future.isCanceled() || m_future.resultCount() == 0)
         return;
+    m_pulling = false;
     const PullResult result = m_future.result();
+    m_identical = result.identical;
     if (result.path.isEmpty())
     {
         showMessage(m_device, QStringLiteral("Cannot copy the file from the device:\n%1").arg(result.error));
         m_status->clear();
-        return;
     }
-    showFile(m_device, result.path, QFileInfo(m_request.remotePath).fileName());
-    if (result.identical == 1)
-        m_status->setText(QStringLiteral("✔ The two files are identical."));
-    else if (result.identical == 0)
-        m_status->setText(QStringLiteral("The files differ."));
     else
-        m_status->clear();
+    {
+        showFile(m_device, result.path, QFileInfo(m_request.remotePath).fileName());
+        if (result.identical == 1)
+            m_status->setText(QStringLiteral("✔ The two files are identical."));
+        else if (result.identical == 0)
+            m_status->setText(QStringLiteral("The files differ."));
+        else
+            m_status->clear();
+    }
+    updateSyncButtons(); // after showFile: the device button needs the pulled file
+}
+
+void MediaCompareDialog::reject()
+{
+    if (!m_copying)
+        QDialog::reject();
+}
+
+void MediaCompareDialog::updateSyncButtons()
+{
+    const bool same = m_identical == 1;
+    const bool localExists = !m_local.path.isEmpty();
+    m_local.sync->setVisible(localExists && !m_request.serial.isEmpty());
+    m_local.sync->setEnabled(!m_copying && !m_pulling && !same);
+    m_local.sync->setToolTip(same ? QStringLiteral("The device already has this version")
+                                  : QStringLiteral("Copy the desktop version to the device, replacing the device's copy"));
+    m_device.sync->setVisible(!m_device.path.isEmpty() && localExists);
+    m_device.sync->setEnabled(!m_copying && !same);
+    m_device.sync->setToolTip(same ? QStringLiteral("The desktop already has this version")
+                                   : QStringLiteral("Copy the device version to the desktop library, replacing the desktop file"));
+    m_close->setEnabled(!m_copying);
+}
+
+void MediaCompareDialog::runCopy(const QString& status, std::function<CopyResult()> work, std::function<void(const CopyResult&)> done)
+{
+    m_copying = true;
+    updateSyncButtons();
+    m_status->setText(status);
+    auto* watcher = new QFutureWatcher<CopyResult>(this);
+    connect(watcher, &QFutureWatcher<CopyResult>::finished, this, [this, watcher, done]() {
+        watcher->deleteLater();
+        m_copying = false;
+        const CopyResult result = watcher->result();
+        if (!result.copied)
+            m_status->clear();
+        done(result);
+        updateSyncButtons();
+        if (!result.message.isEmpty())
+            QMessageBox::warning(this, windowTitle(), result.message);
+    });
+    // Not cancelled when the app quits: the cache waits for it, so no half-written file is left behind. The dialog
+    // can't be closed meanwhile.
+    watcher->setFuture(QtConcurrent::run(m_cache->pool(), std::move(work)));
+}
+
+void MediaCompareDialog::syncToDevice()
+{
+    const QString question = m_request.remotePath.isEmpty()
+                                 ? QStringLiteral("Copy the desktop version to the device?")
+                                 : QStringLiteral("Replace the device's copy with the desktop version?");
+    if (QMessageBox::question(this, windowTitle(), question) != QMessageBox::Yes)
+        return;
+    const MediaCompareRequest req = m_request;
+    const qint64 size = QFileInfo(req.localPath).size();
+    runCopy(
+        QStringLiteral("Copying the desktop version to the device..."),
+        [req]() {
+            CopyResult result;
+            AdbSync sync(req.serial);
+            QString error;
+            if (!sync.push(req.localPath, req.targetRemotePath, {}, &error))
+            {
+                result.message = QStringLiteral("Could not copy the file to the device:\n%1").arg(error);
+                return result;
+            }
+            result.copied = true;
+            // The device's copy had another extension: remove it, or ES-DE could keep showing it.
+            if (!req.remotePath.isEmpty() && req.remotePath != req.targetRemotePath)
+            {
+                const ShellResult r = AdbClient::shell(req.serial, QStringLiteral("rm -f %1").arg(Shell::quote(req.remotePath)), 20000);
+                if (!r.success())
+                    result.message = QStringLiteral("The desktop version was copied, but the old copy %1 could not be removed.").arg(req.remotePath);
+            }
+            return result;
+        },
+        [this, size](const CopyResult& result) {
+            if (!result.copied)
+                return;
+            const QString oldKey = m_request.deviceKey;
+            m_request.remotePath = m_request.targetRemotePath;
+            m_request.deviceKey = m_request.targetKey;
+            m_request.remoteSize = size;
+            m_identical = 1;
+            showFile(m_device, m_request.localPath, QFileInfo(m_request.targetRemotePath).fileName());
+            m_device.view->setToolTip(m_request.remotePath);
+            m_status->setText(QStringLiteral("✔ The device now has the desktop version."));
+            // When the old copy could not be removed it is still on the device: keep its key.
+            Q_EMIT deviceMediaReplaced(result.message.isEmpty() ? oldKey : QString(), m_request.targetKey, size);
+        });
+}
+
+void MediaCompareDialog::syncToDesktop()
+{
+    if (QMessageBox::question(this, windowTitle(), QStringLiteral("Replace the desktop file with the device version?")) != QMessageBox::Yes)
+        return;
+    const QString pulled = m_device.path;
+    const QString oldLocal = m_request.localPath;
+    // Same folder and stem, with the device file's extension. Built from the string, not QFileInfo, so the folder
+    // part stays exactly as the library wrote it and MainWindow can map the path back to the library.
+    const QString target = oldLocal.left(oldLocal.lastIndexOf(QLatin1Char('/')) + 1) + QFileInfo(m_request.remotePath).fileName();
+    const qint64 size = QFileInfo(pulled).size();
+    runCopy(
+        QStringLiteral("Copying the device version to the desktop..."),
+        [pulled, oldLocal, target]() {
+            CopyResult result;
+            const QString part = target + QStringLiteral(".part");
+            QFile::remove(part);
+            if (!QFile::copy(pulled, part))
+            {
+                result.message = QStringLiteral("Cannot write %1.").arg(QDir::toNativeSeparators(part));
+                return result;
+            }
+            if (QFile::exists(target) && !QFile::remove(target))
+            {
+                QFile::remove(part);
+                result.message = QStringLiteral("Cannot replace %1. Is it open in another app?").arg(QDir::toNativeSeparators(target));
+                return result;
+            }
+            if (!QFile::rename(part, target))
+            {
+                QFile::remove(part);
+                result.message = QStringLiteral("Cannot write %1.").arg(QDir::toNativeSeparators(target));
+                return result;
+            }
+            result.copied = true;
+            // The desktop file had another extension: remove it so the library has one version.
+            if (QFileInfo(oldLocal) != QFileInfo(target) && !QFile::remove(oldLocal))
+                result.message = QStringLiteral("The device version was copied, but the old file %1 could not be removed.")
+                                     .arg(QDir::toNativeSeparators(oldLocal));
+            return result;
+        },
+        [this, target, size](const CopyResult& result) {
+            if (!result.copied)
+                return;
+            m_request.localPath = target;
+            m_identical = 1;
+            showFile(m_local, target);
+            m_local.view->setToolTip(QDir::toNativeSeparators(target));
+            m_status->setText(QStringLiteral("✔ The desktop now has the device version."));
+            Q_EMIT desktopMediaReplaced(target, size);
+        });
 }

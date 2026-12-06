@@ -70,6 +70,9 @@ tested. The app target adds the UI. Keep new non-UI logic in `erm_core` with a t
   - `mediaFiles` is keyed by `system/type/rel/path`; build it with `DeviceStatus::mediaKey()`.
   - Both map to sizes in bytes.
   - Presence means the same relative path with the same size. There are no checksums and no mtimes.
+  - Exception: images match by name across formats (`DeviceStatus::imageVariants`, png/jpg/jpeg/webp/gif/bmp). A
+    device `Mario.png` for a desktop `Mario.jpg` is the same cover in a different format, not missing. The planner
+    pushes the desktop file and deletes the variant (synced media types only).
 - **Media layout:** `<mediaDir>/<system>/<type>/<rom stem>.<ext>`, on both desktop and device.
 - **`DeviceProfile`:** keyed by a stable id: `ro.serialno`, then `ro.boot.serialno`, then `android_id`, then the
   serial. This is because wireless serials (`ip:port`) change every session. It holds `romDir`, `esdeDir` and an
@@ -162,6 +165,10 @@ tested. The app target adds the UI. Keep new non-UI logic in `erm_core` with a t
     `MediaCompareDialog`. Device copies are pulled (`DeviceStatus::deviceMediaKey` also matches another extension)
     into `MediaPreviewCache`, a `QTemporaryDir` with its own thread pool that `MainWindow` owns, so it goes on close.
     There is no Qt Multimedia: videos open in the system player.
+  - "Sync using this version" pushes the desktop file to `targetRemotePath` (the desktop file's media key), or copies
+    the pulled device file over the desktop one. Either way a copy with another extension on the replaced side is
+    deleted. No rescan follows: `DeviceController::setMediaFile` patches the `DeviceState`, and
+    `LibraryScanner::replaceMedia` patches a copy of the `Library`, keeping the ticks.
 - **`MainWindow::showTableMenu`** offers "Sync only this game / the N selected games", which goes through
   `startScopedSync`.
 - **`FileManagerWidget`** is a lazy tree on a `QStandardItemModel` and a `QSortFilterProxyModel`.

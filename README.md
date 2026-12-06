@@ -11,10 +11,13 @@ or deletes the ROMs, their scraped media, the gamelist metadata (including custo
 - **Library view** of the desktop ES-DE collection. It has system and custom-collection filters, search, status
   filters, and a details panel with cover art, metadata and file list.
 - **Device state.** Every game shows whether it is on the device, missing files or media, or only on the device.
+  Images are matched by name whatever their format: a device `Mario.png` for a desktop `Mario.jpg` shows as a
+  different format, and syncing replaces it with the desktop file.
   Games found only on the device can be kept or deleted like any other.
 - **Media compare.** Double-click a media file in the details panel to see the desktop and device versions side by
   side, and whether they are identical. Videos and manuals open in your default player or viewer. Device copies are
-  fetched into a temporary folder that is removed when the app closes.
+  fetched into a temporary folder that is removed when the app closes. **Sync using this version** under either side
+  replaces the other side's file with it.
 - **Multi-file games are grouped.**
   - `.m3u`, `.cue`, `.gdi`, `.ccd`, `.mds` and `.toc` files take their discs and tracks with them.
   - Folders named like files (`Game.ps3`, `Game.wiiu`) are treated as one game.

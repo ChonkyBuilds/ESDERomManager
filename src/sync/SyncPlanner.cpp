@@ -122,6 +122,16 @@ SyncPlan plan(const Library& library, const DeviceState& state, const DeviceProf
                     ++plan.mediaFiles;
                     ++mediaPushes;
                 }
+                // The same image in another format (Mario.png for a desktop Mario.jpg): the desktop version replaces it.
+                for (const QString& variant : DeviceStatus::imageVariants(g, m, state))
+                {
+                    if (deletedMediaKeys.contains(variant))
+                        continue;
+                    deletedMediaKeys.insert(variant);
+                    plan.deleteFiles << mediaRoot + QLatin1Char('/') + variant;
+                    plan.freedBytes += state.mediaFiles.value(variant);
+                    ++mediaPushes; // counts as an update of the game
+                }
             }
             if (pushes > 0 && !anyPresent)
                 plan.copyGames << g.key;

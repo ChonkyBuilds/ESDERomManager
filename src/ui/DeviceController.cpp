@@ -177,6 +177,16 @@ void DeviceController::setBusyText(const QString& text, const QString& detail)
     Q_EMIT busyChanged();
 }
 
+void DeviceController::setMediaFile(const QString& oldKey, const QString& newKey, qint64 size)
+{
+    if (!m_state.valid)
+        return;
+    if (!oldKey.isEmpty())
+        m_state.mediaFiles.remove(oldKey);
+    m_state.mediaFiles.insert(newKey, size);
+    Q_EMIT stateChanged();
+}
+
 void DeviceController::setProfile(const DeviceProfile& profile)
 {
     m_profile = profile;

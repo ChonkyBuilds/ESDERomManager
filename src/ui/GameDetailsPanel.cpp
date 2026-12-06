@@ -271,7 +271,22 @@ void GameDetailsPanel::showRow(const GameTableModel* model, int sourceRow)
         item->setToolTip(0, QDir::toNativeSeparators(lib->localMediaPath(*g, m)) +
                                 (device ? QStringLiteral("\nDouble-click to compare it with the device's copy")
                                         : QStringLiteral("\nDouble-click to preview it")));
-        markFile(item, state.mediaFiles, DeviceStatus::mediaKey(*g, m), m.size, model->mediaTypes().contains(m.type));
+        const QString exact = DeviceStatus::mediaKey(*g, m);
+        const bool synced = model->mediaTypes().contains(m.type);
+        const QString deviceKey = onDevice && synced ? DeviceStatus::deviceMediaKey(*g, m, state) : QString();
+        if (!deviceKey.isEmpty() && deviceKey != exact)
+        {
+            // The same image in another format: the next sync replaces it.
+            ++differing;
+            item->setText(2, QStringLiteral("different format"));
+            item->setForeground(2, sizeColor);
+            item->setToolTip(2, QStringLiteral("On the device as %1; the next sync replaces it with this version")
+                                    .arg(deviceKey.section(QLatin1Char('/'), -1)));
+        }
+        else
+        {
+            markFile(item, state.mediaFiles, exact, m.size, synced);
+        }
     }
     if (onDevice)
     {

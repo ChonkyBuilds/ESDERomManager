@@ -73,6 +73,8 @@ private:
     void showHeaderMenu(const QPoint& pos);
     void showAbout();
     void compareMedia(int sourceRow, int mediaIndex);
+    void replaceDesktopMedia(const QString& gameKey, int mediaIndex, const QString& newLocalPath, qint64 size);
+    void selectGame(const QString& key);
 
     DeviceController* m_device = nullptr;
     std::shared_ptr<const Library> m_library;

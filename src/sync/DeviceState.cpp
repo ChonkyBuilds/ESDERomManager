@@ -67,21 +67,46 @@ QString mediaKey(const Game& game, const MediaFile& media)
     return game.system + QLatin1Char('/') + media.type + QLatin1Char('/') + media.relPath;
 }
 
+const QStringList& imageExtensions()
+{
+    static const QStringList exts = {QStringLiteral("png"), QStringLiteral("jpg"), QStringLiteral("jpeg"),
+                                     QStringLiteral("webp"), QStringLiteral("gif"), QStringLiteral("bmp")};
+    return exts;
+}
+
+bool isImageFile(const QString& path)
+{
+    const int dot = path.lastIndexOf(QLatin1Char('.'));
+    return dot > path.lastIndexOf(QLatin1Char('/')) && imageExtensions().contains(path.mid(dot + 1).toLower());
+}
+
+QStringList imageVariants(const Game& game, const MediaFile& media, const DeviceState& state)
+{
+    QStringList keys;
+    if (!isImageFile(media.relPath))
+        return keys;
+    // A few direct lookups rather than a scan of every device media file: this runs for each media file of each game.
+    const QString exact = mediaKey(game, media);
+    const QString base = game.system + QLatin1Char('/') + media.type + QLatin1Char('/') + RomGrouping::stem(media.relPath) + QLatin1Char('.');
+    for (const QString& ext : imageExtensions())
+    {
+        for (const QString& e : {ext, ext.toUpper()})
+        {
+            const QString key = base + e;
+            if (key != exact && state.mediaFiles.contains(key))
+                keys << key;
+        }
+    }
+    return keys;
+}
+
 QString deviceMediaKey(const Game& game, const MediaFile& media, const DeviceState& state)
 {
     const QString exact = mediaKey(game, media);
     if (state.mediaFiles.contains(exact))
         return exact;
-    const QString prefix = game.system + QLatin1Char('/') + media.type + QLatin1Char('/');
-    const QString stem = RomGrouping::stem(media.relPath);
-    QString best;
-    for (auto it = state.mediaFiles.constBegin(); it != state.mediaFiles.constEnd(); ++it)
-    {
-        const QString& key = it.key();
-        if (key.startsWith(prefix) && RomGrouping::stem(key.mid(prefix.size())) == stem && (best.isEmpty() || key < best))
-            best = key;
-    }
-    return best;
+    const QStringList variants = imageVariants(game, media, state);
+    return variants.isEmpty() ? QString() : variants.first();
 }
 
 GameDeviceStatus compute(const Game& game, const DeviceState& state, const QSet<QString>& mediaTypes)

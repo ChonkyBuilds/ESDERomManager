@@ -54,6 +54,8 @@ public:
         return m_scanning;
     }
     void refreshState();
+    // Records a media file the app copied to the device, without a rescan. oldKey (may be empty) is removed.
+    void setMediaFile(const QString& oldKey, const QString& newKey, qint64 size);
 
     // Connecting to the device (resolving its id) or reading its folders.
     bool isBusy() const

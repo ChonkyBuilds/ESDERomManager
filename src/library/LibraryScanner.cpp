@@ -296,4 +296,19 @@ std::shared_ptr<Library> scan(const LibraryScanOptions& options, const Progress&
     }
     return lib;
 }
+
+bool replaceMedia(Library* library, const QString& gameKey, int mediaIndex, const QString& relPath, qint64 size)
+{
+    const auto it = library->gameIndex.constFind(gameKey);
+    if (it == library->gameIndex.constEnd())
+        return false;
+    Game& g = library->games[it.value()];
+    if (mediaIndex < 0 || mediaIndex >= g.media.size())
+        return false;
+    MediaFile& m = g.media[mediaIndex];
+    g.mediaSize += size - m.size;
+    m.relPath = relPath;
+    m.size = size;
+    return true;
+}
 } // namespace LibraryScanner

@@ -77,8 +77,13 @@ bool scan(const QString& serial, const DeviceProfile& profile, DeviceState* stat
 namespace DeviceStatus
 {
 QString mediaKey(const Game& game, const MediaFile& media);
-// The device's copy of one media file: its mediaKey, or else a file of the same type and stem with another
-// extension (cover.jpg for cover.png). Empty when the device has neither.
+// Images match by name whatever their format: a desktop Mario.jpg and a device Mario.png are the same cover in
+// different versions. Other media (videos, manuals) must have the same extension.
+bool isImageFile(const QString& path);
+// Device keys of an image media file stored in another image format (same system, type and stem). Empty for
+// non-image media.
+QStringList imageVariants(const Game& game, const MediaFile& media, const DeviceState& state);
+// The device's copy of one media file: its mediaKey, or else an image variant. Empty when the device has neither.
 QString deviceMediaKey(const Game& game, const MediaFile& media, const DeviceState& state);
 GameDeviceStatus compute(const Game& game, const DeviceState& state, const QSet<QString>& mediaTypes);
 QVector<DeviceOnlyItem> findDeviceOnly(const Library& library, const DeviceState& state,

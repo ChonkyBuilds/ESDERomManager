@@ -1,3 +1,4 @@
+#include "library/LibraryScanner.hpp"
 #include "sync/MetadataBuilder.hpp"
 #include "sync/SyncPlanner.hpp"
 
@@ -127,8 +128,57 @@ private Q_SLOTS:
 
         state.mediaFiles.insert(QStringLiteral("snes/covers/Mario.jpg"), 12);
         QCOMPARE(DeviceStatus::deviceMediaKey(mario, cover, state), QStringLiteral("snes/covers/Mario.jpg"));
+        QCOMPARE(DeviceStatus::imageVariants(mario, cover, state), QStringList{QStringLiteral("snes/covers/Mario.jpg")});
         state.mediaFiles.insert(QStringLiteral("snes/covers/Mario.png"), 11);
         QCOMPARE(DeviceStatus::deviceMediaKey(mario, cover, state), QStringLiteral("snes/covers/Mario.png"));
+        QCOMPARE(DeviceStatus::imageVariants(mario, cover, state), QStringList{QStringLiteral("snes/covers/Mario.jpg")});
+
+        // Only images match across formats: a video needs the same extension.
+        const MediaFile& video = mario.media[1]; // videos/Mario.mp4
+        state.mediaFiles.insert(QStringLiteral("snes/videos/Mario.mkv"), 999);
+        QVERIFY(DeviceStatus::deviceMediaKey(mario, video, state).isEmpty());
+        QVERIFY(DeviceStatus::imageVariants(mario, video, state).isEmpty());
+        QVERIFY(DeviceStatus::isImageFile(QStringLiteral("a/b.JPEG")));
+        QVERIFY(!DeviceStatus::isImageFile(QStringLiteral("a.png/b")));
+    }
+
+    void imageFormatChange()
+    {
+        // Desktop has Mario.png; the device has the cover as Mario.jpg. Syncing replaces it: push the png, delete the jpg.
+        const Library lib = makeLibrary();
+        DeviceState state;
+        state.valid = true;
+        state.romFiles.insert(QStringLiteral("snes/Mario.zip"), 100);
+        state.mediaFiles.insert(QStringLiteral("snes/covers/Mario.jpg"), 7);
+        const QSet<QString> types = {QStringLiteral("covers")};
+        QCOMPARE(DeviceStatus::compute(lib.games[0], state, types).mediaMissing, 1);
+
+        SyncOptions opts;
+        opts.mediaTypes = types;
+        const SyncPlan plan = SyncPlanner::plan(lib, state, profile(), {QStringLiteral("snes/Mario.zip")}, {}, {}, opts);
+        QCOMPARE(plan.pushes.size(), 1);
+        QCOMPARE(plan.pushes.first().remotePath, QStringLiteral("/sd/ES-DE/downloaded_media/snes/covers/Mario.png"));
+        QCOMPARE(plan.deleteFiles, QStringList{QStringLiteral("/sd/ES-DE/downloaded_media/snes/covers/Mario.jpg")});
+        QCOMPARE(plan.updateGames, QStringList{QStringLiteral("snes/Mario.zip")});
+
+        // A turned-off media type is left alone.
+        opts.mediaTypes = {QStringLiteral("screenshots")};
+        const SyncPlan untouched = SyncPlanner::plan(lib, state, profile(), {QStringLiteral("snes/Mario.zip")}, {}, {}, opts);
+        QVERIFY(untouched.deleteFiles.isEmpty());
+        QVERIFY(untouched.pushes.isEmpty());
+    }
+
+    void replaceMedia()
+    {
+        Library lib = makeLibrary();
+        lib.games[0].mediaSize = 10 + 999; // makeGame leaves the total to the scanner
+        QVERIFY(LibraryScanner::replaceMedia(&lib, QStringLiteral("snes/Mario.zip"), 0, QStringLiteral("Mario.jpg"), 25));
+        QCOMPARE(lib.games[0].media[0].relPath, QStringLiteral("Mario.jpg"));
+        QCOMPARE(lib.games[0].media[0].size, qint64(25));
+        QCOMPARE(lib.games[0].mediaSize, qint64(25 + 999));
+        QCOMPARE(lib.localMediaPath(lib.games[0], lib.games[0].media[0]), QStringLiteral("C:/ES-DE/downloaded_media/snes/covers/Mario.jpg"));
+        QVERIFY(!LibraryScanner::replaceMedia(&lib, QStringLiteral("snes/Nope.zip"), 0, QStringLiteral("x.png"), 1));
+        QVERIFY(!LibraryScanner::replaceMedia(&lib, QStringLiteral("snes/Mario.zip"), 2, QStringLiteral("x.png"), 1));
     }
 
     void keepCheckedOrphan()

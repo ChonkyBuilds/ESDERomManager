@@ -719,17 +719,78 @@ void MainWindow::compareMedia(int sourceRow, int mediaIndex)
         request.serial = m_device->currentSerial();
         const DeviceState& state = m_model->deviceState();
         const QString key = DeviceStatus::deviceMediaKey(*g, m, state);
+        const QString mediaDir = m_device->profile().effectiveMediaDir() + QLatin1Char('/');
         if (!key.isEmpty())
         {
-            request.remotePath = m_device->profile().effectiveMediaDir() + QLatin1Char('/') + key;
+            request.remotePath = mediaDir + key;
             request.remoteSize = state.mediaFiles.value(key);
+            request.deviceKey = key;
         }
+        request.targetKey = DeviceStatus::mediaKey(*g, m);
+        request.targetRemotePath = mediaDir + request.targetKey;
     }
     if (!m_previewCache)
         m_previewCache = std::make_unique<MediaPreviewCache>();
     auto* dialog = new MediaCompareDialog(request, m_previewCache.get(), this);
     dialog->setAttribute(Qt::WA_DeleteOnClose);
+    const QString gameKey = g->key;
+    connect(dialog, &MediaCompareDialog::deviceMediaReplaced, this, [this, gameKey](const QString& oldKey, const QString& newKey, qint64 size) {
+        m_device->setMediaFile(oldKey, newKey, size);
+        selectGame(gameKey); // the model reset cleared the selection
+    });
+    connect(dialog, &MediaCompareDialog::desktopMediaReplaced, this, [this, gameKey, mediaIndex](const QString& path, qint64 size) {
+        replaceDesktopMedia(gameKey, mediaIndex, path, size);
+    });
     dialog->open(); // window-modal: one comparison at a time
+}
+
+void MainWindow::replaceDesktopMedia(const QString& gameKey, int mediaIndex, const QString& newLocalPath, qint64 size)
+{
+    if (!m_library)
+        return;
+    const Game* g = m_library->game(gameKey);
+    if (!g || mediaIndex < 0 || mediaIndex >= g->media.size())
+        return;
+    const MediaFile& m = g->media[mediaIndex];
+    const QString typeDir = m_library->mediaDir + QLatin1Char('/') + g->system + QLatin1Char('/') + m.type + QLatin1Char('/');
+    if (!newLocalPath.startsWith(typeDir))
+        return;
+    auto lib = std::make_shared<Library>(*m_library);
+    if (!LibraryScanner::replaceMedia(lib.get(), gameKey, mediaIndex, newLocalPath.mid(typeDir.size()), size))
+        return;
+
+    // A new library resets the model: keep the ticks.
+    const QSet<QString> checked = m_model->checkedDesktopKeys() + m_model->checkedDeviceOnlyKeys();
+    const bool hadDevice = m_model->hasDevice();
+    m_library = lib;
+    m_model->setLibrary(m_library);
+    applyDeviceStateToModel();
+    if (hadDevice && m_model->hasDevice())
+    {
+        QVector<int> check, uncheck;
+        for (int r = 0; r < m_model->rowCount(); ++r)
+        {
+            const bool want = checked.contains(m_model->key(r));
+            if (want != m_model->isChecked(r))
+                (want ? check : uncheck) << r;
+        }
+        m_model->setChecked(check, true);
+        m_model->setChecked(uncheck, false);
+    }
+    selectGame(gameKey);
+}
+
+void MainWindow::selectGame(const QString& key)
+{
+    const int row = m_model->rowForKey(key);
+    if (row < 0)
+        return;
+    const QModelIndex index = m_proxy->mapFromSource(m_model->index(row, 0));
+    if (!index.isValid())
+        return;
+    m_table->selectionModel()->setCurrentIndex(index, QItemSelectionModel::ClearAndSelect | QItemSelectionModel::Rows);
+    m_table->scrollTo(index);
+    updateDetails();
 }
 
 void MainWindow::updateDetails()
