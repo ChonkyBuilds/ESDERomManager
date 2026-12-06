@@ -19,6 +19,8 @@ public:
 
     QSet<QString> selectedSystems() const;
     QString selectedCollection() const;
+    // The system of the item at a viewport position, or empty when it is not a system.
+    QString systemAt(const QPoint& pos) const;
 
 Q_SIGNALS:
     void filterChanged();

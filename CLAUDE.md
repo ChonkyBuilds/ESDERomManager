@@ -169,8 +169,9 @@ tested. The app target adds the UI. Keep new non-UI logic in `erm_core` with a t
     the pulled device file over the desktop one. Either way a copy with another extension on the replaced side is
     deleted. No rescan follows: `DeviceController::setMediaFile` patches the `DeviceState`, and
     `LibraryScanner::replaceMedia` patches a copy of the `Library`, keeping the ticks.
-- **`MainWindow::showTableMenu`** offers "Sync only this game / the N selected games", which goes through
-  `startScopedSync`.
+- **`MainWindow::showTableMenu`** offers "Sync only this game / the N selected games", and
+  **`MainWindow::showSidebarMenu`** offers "Sync this system only" on a system (all its games with pending changes,
+  hidden ones included). Both go through `startScopedSync`.
 - **`FileManagerWidget`** is a lazy tree on a `QStandardItemModel` and a `QSortFilterProxyModel`.
   - Folder items carry `PathRole` (the full path) and `StateRole` (NotLoaded, Loading or Loaded), plus a
     "Loading..." placeholder child (with an empty `PathRole`) so the expand arrow shows.

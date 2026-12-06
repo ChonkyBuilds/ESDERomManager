@@ -150,6 +150,8 @@ void MainWindow::buildUi()
     m_sidebar = new SidebarTree(this);
     m_sidebar->setModel(m_model);
     connect(m_sidebar, &SidebarTree::filterChanged, this, &MainWindow::updateFilter);
+    m_sidebar->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(m_sidebar, &QWidget::customContextMenuRequested, this, &MainWindow::showSidebarMenu);
     connect(m_sidebar, &SidebarTree::systemCheckRequested, this, [this](const QString& system, bool checked) {
         QVector<int> rows;
         for (int r = 0; r < m_model->rowCount(); ++r)
@@ -820,6 +822,30 @@ void MainWindow::updateActions()
         m_syncAction->setToolTip(QStringLiteral("Set the device folders first"));
     else
         m_syncAction->setToolTip(QStringLiteral("Copy ticked games to the device and delete unticked ones"));
+}
+
+void MainWindow::showSidebarMenu(const QPoint& pos)
+{
+    const QString system = m_sidebar->systemAt(pos);
+    if (system.isEmpty())
+        return;
+    // Every game of the system with a pending change, hidden ones included: the scoped sync follows their ticks.
+    QSet<QString> keys;
+    for (int r = 0; r < m_model->rowCount(); ++r)
+    {
+        if (m_model->system(r) == system && m_model->pending(r) != GameTableModel::Pending::None)
+            keys.insert(m_model->key(r));
+    }
+    QString text = QStringLiteral("Sync this system only");
+    if (m_model->hasDevice())
+        text += keys.isEmpty() ? QStringLiteral(" (no pending changes)")
+                               : QStringLiteral(" (%1 with changes)").arg(Format::count(keys.size(), QStringLiteral("game")));
+    QMenu menu(this);
+    QAction* syncOnly = menu.addAction(style()->standardIcon(QStyle::SP_MediaPlay), text, this, [this, keys]() { startScopedSync(keys); });
+    syncOnly->setEnabled(m_syncAction->isEnabled() && !keys.isEmpty());
+    syncOnly->setToolTip(QStringLiteral("Copy, update or delete only this system's games according to their ticks; other systems are left as they are"));
+    menu.setToolTipsVisible(true);
+    menu.exec(m_sidebar->viewport()->mapToGlobal(pos));
 }
 
 void MainWindow::showTableMenu(const QPoint& pos)

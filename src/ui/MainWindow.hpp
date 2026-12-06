@@ -70,6 +70,7 @@ private:
     void toggleSelected();
     QVector<int> selectedSourceRows() const;
     void showTableMenu(const QPoint& pos);
+    void showSidebarMenu(const QPoint& pos);
     void showHeaderMenu(const QPoint& pos);
     void showAbout();
     void compareMedia(int sourceRow, int mediaIndex);

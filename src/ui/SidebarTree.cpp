@@ -182,6 +182,12 @@ void SidebarTree::updateCounts()
     m_updating = false;
 }
 
+QString SidebarTree::systemAt(const QPoint& pos) const
+{
+    const QTreeWidgetItem* item = itemAt(pos);
+    return item && item->data(0, KindRole).toInt() == KindSystem ? item->data(0, NameRole).toString() : QString();
+}
+
 QSet<QString> SidebarTree::selectedSystems() const
 {
     QSet<QString> out;

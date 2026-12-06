@@ -52,6 +52,8 @@ Google's platform-tools for you.
    survives the changing ports of wireless adb.
 4. **Tick and sync:** the *Pending* column shows what will happen to each game. **Sync to device** shows a preview, then
    runs the sync. ES-DE is closed on the device first, so it can't overwrite the new gamelists when it exits.
+   To sync only part of the library, right-click games and choose **Sync only this game**, or right-click a system
+   in the sidebar and choose **Sync this system only**. Everything else stays as it is on the device.
 
 Under **Settings › Sync** you choose which media types to copy (videos and manuals are off by default), whether to sync
 gamelists and collections, and a few cleanup options.
