@@ -155,7 +155,7 @@ void MainWindow::buildUi()
     connect(m_model, &GameTableModel::checkStatesChanged, this, &MainWindow::scheduleSummary);
 
     m_sidebar = new SidebarTree(this);
-    m_sidebar->setModel(m_model);
+    m_sidebar->setGameModel(m_model);
     connect(m_sidebar, &SidebarTree::filterChanged, this, &MainWindow::updateFilter);
     m_sidebar->setContextMenuPolicy(Qt::CustomContextMenu);
     connect(m_sidebar, &QWidget::customContextMenuRequested, this, &MainWindow::showSidebarMenu);

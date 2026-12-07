@@ -268,6 +268,10 @@ tested. The app target adds the UI. Keep new non-UI logic in `erm_core` with a t
     `test-<branch>-<sha7>` through `PKG_VERSION`. The `release` job runs only for a pushed `v*` tag.
 - **Quote `-D` arguments that contain dots** in workflow `run:` lines (`"-DERM_QT_VERSION=..."`). Windows steps run
   in PowerShell, which splits an unquoted `-DX=6.9.1` into `-DX=6` and `.9.1`.
+- **macOS AGL workaround:** `CMakeLists.txt` drops `AGL` from `WrapOpenGL::WrapOpenGL`. Qt 6.9.1 always links that
+  framework, but newer Xcode SDKs don't ship it. It can go once Qt is upgraded to a version that checks for it.
+- **Clang warnings MSVC doesn't give:** for example `-Woverloaded-virtual`. Don't name a method like a virtual of the
+  Qt base class with other parameter types (that is why it's `SidebarTree::setGameModel`).
 - **CMake details that matter:**
   - `CMAKE_INSTALL_BINDIR "."` on Windows must be set before the first `find_package(Qt6)`.
   - The version comes from `git describe`, and `APP_VERSION_NUMERIC` is used for the macOS bundle.

@@ -47,7 +47,7 @@ SidebarTree::SidebarTree(QWidget* parent)
     connect(this, &QTreeWidget::itemChanged, this, &SidebarTree::onItemChanged);
 }
 
-void SidebarTree::setModel(GameTableModel* model)
+void SidebarTree::setGameModel(GameTableModel* model)
 {
     m_gameModel = model;
 }

@@ -49,6 +49,15 @@ if(NOT Qt6_FOUND)
 endif()
 
 find_package(Qt6 6.5 REQUIRED COMPONENTS Core Gui Widgets Network Concurrent)
+# Qt 6.9.1 links the long-deprecated AGL framework on macOS even when the SDK doesn't have it, and newer Xcode SDKs
+# no longer ship it ("ld: framework 'AGL' not found"). Nothing uses AGL, so drop it from Qt's OpenGL link list.
+if(APPLE AND TARGET WrapOpenGL::WrapOpenGL)
+    get_target_property(_erm_gl_libs WrapOpenGL::WrapOpenGL INTERFACE_LINK_LIBRARIES)
+    if(_erm_gl_libs)
+        list(FILTER _erm_gl_libs EXCLUDE REGEX "AGL")
+        set_property(TARGET WrapOpenGL::WrapOpenGL PROPERTY INTERFACE_LINK_LIBRARIES "${_erm_gl_libs}")
+    endif()
+endif()
 # QZipReader (private Qt API) is used to unpack APK bundles and platform-tools.
 find_package(Qt6 REQUIRED COMPONENTS CorePrivate)
 qt_standard_project_setup()

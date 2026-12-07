@@ -13,7 +13,7 @@ class SidebarTree : public QTreeWidget
 public:
     explicit SidebarTree(QWidget* parent = nullptr);
 
-    void setModel(GameTableModel* model);
+    void setGameModel(GameTableModel* model); // not setModel(), which would hide QTreeWidget::setModel
     void rebuild();      // after the library changed
     void updateCounts(); // after check states / device status changed
     void updateCollections(); // after the model's collections changed (a device's own collections appear)
