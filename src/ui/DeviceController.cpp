@@ -68,25 +68,9 @@ void DeviceController::onDevicesChanged(const QVector<AdbDevice>& devices)
     bool currentOnline = false;
     for (const AdbDevice& d : devices)
         currentOnline |= (d.serial == m_serial && d.isOnline());
+    // A device is never selected automatically, even when it is the only one: the user picks it.
     if (!m_serial.isEmpty() && !currentOnline)
-    {
         setCurrentSerial(QString());
-    }
-    QVector<AdbDevice> online;
-    bool dismissedOnline = false;
-    for (const AdbDevice& d : devices)
-    {
-        if (d.isOnline())
-        {
-            online << d;
-            dismissedOnline |= d.serial == m_dismissedSerial;
-        }
-    }
-    // A cancelled device is not picked again automatically until it disconnects and comes back.
-    if (!dismissedOnline)
-        m_dismissedSerial.clear();
-    if (m_serial.isEmpty() && online.size() == 1 && online.first().serial != m_dismissedSerial)
-        setCurrentSerial(online.first().serial);
 }
 
 void DeviceController::cancel()
@@ -94,7 +78,6 @@ void DeviceController::cancel()
     if (!isBusy())
         return;
     const QString name = deviceName();
-    m_dismissedSerial = m_serial;
     setCurrentSerial(QString());
     Q_EMIT statusMessage(QStringLiteral("Cancelled connecting to %1").arg(name));
 }
@@ -111,8 +94,6 @@ void DeviceController::setCurrentSerial(const QString& serial)
     const bool wasScanning = m_scanning;
     m_scanning = false;
     m_rescanRequested = false;
-    if (!serial.isEmpty())
-        m_dismissedSerial.clear();
     m_connecting = !serial.isEmpty();
     setBusyText(QStringLiteral("Connecting to %1...").arg(deviceName()));
     if (wasScanning)

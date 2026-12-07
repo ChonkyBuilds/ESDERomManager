@@ -38,4 +38,5 @@ private:
     QList<QPushButton*> m_actionButtons;
     QTimer m_mdnsTimer;
     bool m_mdnsBusy = false;
+    QString m_highlightSerial; // just connected: selected in the list once it shows up
 };

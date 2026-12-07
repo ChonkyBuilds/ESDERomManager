@@ -71,8 +71,7 @@ public:
         return m_busyDetail;
     }
     // Stops waiting for the device's id or scan and deselects it, as before it was connected. adb calls already
-    // running finish in the background and their results are dropped. The device is not selected automatically
-    // again until it reconnects.
+    // running finish in the background and their results are dropped.
     void cancel();
 
 Q_SIGNALS:
@@ -100,7 +99,6 @@ private:
     bool m_connecting = false;
     QString m_busyText;
     QString m_busyDetail;
-    QString m_dismissedSerial; // cancelled by the user
     bool m_rescanRequested = false;
     int m_profileRequest = 0;
 };

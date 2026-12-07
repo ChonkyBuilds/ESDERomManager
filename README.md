@@ -138,7 +138,8 @@ paired device usually shows up in the list and connects with a double-click.
 **Over USB:** plug the handheld in with **USB debugging** turned on, and accept the **Allow USB debugging?** prompt
 on its screen. It appears in the device list by itself.
 
-Select the device in the device list at the top of the main window if it isn't selected already.
+Then choose the device: select it in the list and click **Use this device**, or pick it later from the **Device**
+list in the toolbar. The app never picks a device by itself, even when only one is connected.
 
 ### 3. Set the device folders
 

@@ -178,7 +178,16 @@ void DeviceManagerDialog::updateServerLabel()
 
 void DeviceManagerDialog::refreshDevices()
 {
-    const QString selected = m_devices->currentItem() ? m_devices->currentItem()->text(1) : m_controller->currentSerial();
+    QString selected = m_devices->currentItem() ? m_devices->currentItem()->text(1) : m_controller->currentSerial();
+    for (const AdbDevice& d : m_controller->devices())
+    {
+        if (!m_highlightSerial.isEmpty() && d.serial == m_highlightSerial)
+        {
+            selected = m_highlightSerial;
+            m_highlightSerial.clear();
+            break;
+        }
+    }
     m_devices->clear();
     for (const AdbDevice& d : m_controller->devices())
     {
@@ -260,6 +269,10 @@ void DeviceManagerDialog::connectTo(const QString& hostPortIn)
             AppSettings::addRecentConnection(hostPort);
             m_connectAddress->clear();
             m_connectAddress->addItems(AppSettings::recentConnections());
+            // The device isn't used until the user picks it; select it so that is one click.
+            m_highlightSerial = hostPort;
+            refreshDevices();
+            m_status->setText(r.message + QStringLiteral("\nClick Use this device to work with it."));
         }
     });
     watcher->setFuture(QtConcurrent::run([hostPort]() {

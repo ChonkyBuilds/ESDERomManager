@@ -185,8 +185,10 @@ tested. The app target adds the UI. Keep new non-UI logic in `erm_core` with a t
   `m_connecting` is cleared before `profileNeeded`, so the Device folders dialog never opens underneath it.
 - **Cancel** (button, Escape or Alt+F4) calls `DeviceController::cancel()`, which deselects the device. The adb
   calls can't be interrupted, so they finish in the background and their results are dropped by the request
-  counter. `setCurrentSerial` resets `m_scanning`, which always belongs to the current request. The cancelled
-  serial (`m_dismissedSerial`) isn't auto-selected again until it disconnects.
+  counter. `setCurrentSerial` resets `m_scanning`, which always belongs to the current request.
+- **No auto-selection:** a device is never selected by itself, even when it is the only one. The user picks it in
+  the toolbar's device list or with **Use this device** (a device just connected in the Devices dialog is
+  highlighted there). Only `--device` selects one without a click.
 
 ## UI notes
 
