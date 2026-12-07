@@ -167,8 +167,25 @@ FileManagerWidget::FileManagerWidget(DeviceController* controller, QWidget* pare
     m_view->sortByColumn(0, Qt::AscendingOrder);
     m_view->setSelectionMode(QAbstractItemView::ExtendedSelection);
     m_view->setEditTriggers(QAbstractItemView::NoEditTriggers);
-    m_view->header()->setSectionResizeMode(0, QHeaderView::Stretch);
-    m_view->header()->setStretchLastSection(false);
+    // A Stretch column would absorb every drag of the other columns' edges, so the
+    // edges move the wrong way; instead Name is sized to fill until the user resizes.
+    QHeaderView* header = m_view->header();
+    header->setSectionResizeMode(QHeaderView::Interactive);
+    header->setStretchLastSection(false);
+    header->setMinimumSectionSize(40);
+    header->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(header, &QHeaderView::sectionResized, this, [this]() {
+        if (!m_fittingColumns)
+            m_userSizedColumns = true;
+    });
+    connect(header, &QHeaderView::customContextMenuRequested, this, [this, header](const QPoint& pos) {
+        QMenu menu(this);
+        menu.addAction(QStringLiteral("Reset column widths"), this, [this]() {
+            m_userSizedColumns = false;
+            fitColumns();
+        });
+        menu.exec(header->mapToGlobal(pos));
+    });
     m_view->setContextMenuPolicy(Qt::CustomContextMenu);
     m_view->setAcceptDrops(true);
     m_view->viewport()->setAcceptDrops(true);
@@ -290,8 +307,7 @@ void FileManagerWidget::loadRoot(const QString& path)
         m_pathEdit->setText(path);
         m_loadTokens.clear(); // every folder item is replaced
         populate(m_model->invisibleRootItem(), path, l.entries);
-        m_view->resizeColumnToContents(1);
-        m_view->resizeColumnToContents(2);
+        fitColumns();
         if (samePath)
             m_view->verticalScrollBar()->setValue(scroll);
 
@@ -696,12 +712,30 @@ void FileManagerWidget::deleteSelected()
         reloadDir(d);
 }
 
+void FileManagerWidget::fitColumns()
+{
+    if (m_userSizedColumns)
+        return;
+    m_fittingColumns = true;
+    int rest = m_view->viewport()->width();
+    for (int col = 1; col < m_model->columnCount(); ++col)
+    {
+        m_view->resizeColumnToContents(col);
+        rest -= m_view->columnWidth(col);
+    }
+    m_view->setColumnWidth(0, qMax(150, rest));
+    m_fittingColumns = false;
+}
+
 bool FileManagerWidget::eventFilter(QObject* watched, QEvent* event)
 {
     if (watched != m_view->viewport())
         return QWidget::eventFilter(watched, event);
     switch (event->type())
     {
+    case QEvent::Resize:
+        fitColumns();
+        return QWidget::eventFilter(watched, event);
     case QEvent::DragEnter:
     case QEvent::DragMove:
     {

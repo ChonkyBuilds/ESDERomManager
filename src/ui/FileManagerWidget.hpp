@@ -64,6 +64,9 @@ private:
     // Where uploads and new folders go: the selected folder, the folder of the
     // selected file, or the root.
     QString targetDir() const;
+    // Fits Size, Modified and Permissions to their contents and gives Name the
+    // rest, until the user resizes a column.
+    void fitColumns();
 
     DeviceController* m_controller;
     QString m_serial;
@@ -88,4 +91,6 @@ private:
     int m_rootToken = 0;
     QHash<QString, int> m_loadTokens; // folder path -> latest listing request
     QSet<QString> m_pendingExpand;    // folders to expand again once listed
+    bool m_userSizedColumns = false;
+    bool m_fittingColumns = false;
 };
