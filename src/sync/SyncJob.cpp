@@ -207,6 +207,8 @@ void SyncJob::syncGamelists()
     }
     if (m_plan.scoped)
         systems.intersect(m_plan.scopedSystems);
+    // Excluded systems (Android apps imported by ES-DE, say) keep the gamelist the device made for them.
+    systems.removeIf([this](const QString& sys) { return m_library->isExcluded(sys); });
 
     QHash<QString, QSet<QString>> desired;
     for (const QString& key : m_plan.desiredDesktopKeys)
@@ -299,7 +301,10 @@ bool SyncJob::syncCollections()
         if (isCancelled())
             return false;
         bool desktopWritten = false;
-        ok &= writeDesktopCollection(it.key(), it.value(), &desktopWritten);
+        const QStringList desktopKeys = MetadataBuilder::desktopCollection(
+            it.value(), m_library->collections.value(it.key()),
+            [this](const QString& key) { return m_library->isExcluded(key.section(QLatin1Char('/'), 0, 0)); });
+        ok &= writeDesktopCollection(it.key(), desktopKeys, &desktopWritten);
         if (desktopWritten)
             ++writtenDesktop;
 

@@ -28,6 +28,11 @@ QStringList buildCollection(const QStringList& desktopKeys, const QStringList& d
                             const std::function<bool(const QString&)>& keyOnDevice,
                             const std::function<bool(const QString&)>& isDesktopGame);
 
+// The computer's copy of a merged collection. Entries of excluded systems (isExcludedKey) point at software
+// installed on one side only, so they are kept only where the computer's own copy (desktopKeys) already had them.
+QStringList desktopCollection(const QStringList& mergedKeys, const QStringList& desktopKeys,
+                              const std::function<bool(const QString&)>& isExcludedKey);
+
 // Adds collection names to CollectionSystemsCustom in es_settings.xml.
 QByteArray enableCustomCollections(const QByteArray& esSettings, const QStringList& names, bool* changed = nullptr);
 } // namespace MetadataBuilder

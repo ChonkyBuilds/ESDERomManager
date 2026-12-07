@@ -104,6 +104,20 @@ SettingsDialog::SettingsDialog(QWidget* parent)
                                            "changing."), libPage);
     note->setWordWrap(true);
     libLayout->addRow(note);
+
+    m_excluded = new QLineEdit(AppSettings::excludedSystems().join(QStringLiteral(", ")), libPage);
+    libLayout->addRow(QStringLiteral("Excluded systems:"), m_excluded);
+    auto* resetExcluded = new QPushButton(QStringLiteral("Reset to defaults"), libPage);
+    connect(resetExcluded, &QPushButton::clicked, this,
+            [this]() { m_excluded->setText(LibraryScanner::defaultExcludedSystems().join(QStringLiteral(", "))); });
+    libLayout->addRow(QString(), resetExcluded);
+    auto* excludedNote = new QLabel(QStringLiteral("System folders left alone on both sides: their games are not listed, copied "
+                                                   "or deleted, and their gamelists and media on the device are not changed. "
+                                                   "The defaults hold shortcuts to software installed on one machine, such as PC "
+                                                   "games and the Android apps ES-DE imports, which can't run on the other side."),
+                                    libPage);
+    excludedNote->setWordWrap(true);
+    libLayout->addRow(excludedNote);
     tabs->addTab(libPage, QStringLiteral("Library"));
 
     // --- ADB ------------------------------------------------------------
@@ -167,6 +181,15 @@ void SettingsDialog::accept()
             exts << t;
     }
     AppSettings::setIgnoredExtensions(exts);
+
+    QStringList systems;
+    for (const QString& s : m_excluded->text().split(QLatin1Char(','), Qt::SkipEmptyParts))
+    {
+        const QString t = s.trimmed().toLower();
+        if (!t.isEmpty() && !systems.contains(t))
+            systems << t;
+    }
+    AppSettings::setExcludedSystems(systems);
     AppSettings::setAdbPath(QDir::fromNativeSeparators(m_adb->text().trimmed()));
     QDialog::accept();
 }

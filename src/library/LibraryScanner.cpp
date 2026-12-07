@@ -173,6 +173,14 @@ QStringList defaultIgnoredExtensions()
             QStringLiteral("ds_store"), QStringLiteral("sfv"), QStringLiteral("md5"), QStringLiteral("sha1")};
 }
 
+QStringList defaultExcludedSystems()
+{
+    return {QStringLiteral("ags"),      QStringLiteral("android"),   QStringLiteral("androidapps"), QStringLiteral("androidgames"),
+            QStringLiteral("desktop"),  QStringLiteral("emulators"), QStringLiteral("epic"),        QStringLiteral("kodi"),
+            QStringLiteral("lutris"),   QStringLiteral("pcarcade"),  QStringLiteral("steam"),       QStringLiteral("type-x"),
+            QStringLiteral("windows")};
+}
+
 QString defaultMediaDir(const QString& esdeDir)
 {
     const auto settings = EsdeSettings::readFile(esdeDir + QStringLiteral("/settings/es_settings.xml"));
@@ -201,11 +209,16 @@ std::shared_ptr<Library> scan(const LibraryScanOptions& options, const Progress&
     QSet<QString> ignored;
     for (const QString& e : options.ignoredExtensions)
         ignored.insert(e.trimmed().toLower().remove(QLatin1Char('.')));
+    for (const QString& s : options.excludedSystems)
+    {
+        if (!s.trimmed().isEmpty())
+            lib->excludedSystems.insert(s.trimmed().toLower());
+    }
 
     QDir romRoot(lib->romDir);
     QStringList systemDirs = romRoot.entryList(QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name | QDir::IgnoreCase);
     systemDirs.erase(std::remove_if(systemDirs.begin(), systemDirs.end(),
-                                    [](const QString& s) { return s.startsWith(QLatin1Char('.')); }),
+                                    [&lib](const QString& s) { return s.startsWith(QLatin1Char('.')) || lib->isExcluded(s); }),
                      systemDirs.end());
 
     for (int si = 0; si < systemDirs.size(); ++si)

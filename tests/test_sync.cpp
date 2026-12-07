@@ -212,6 +212,55 @@ private Q_SLOTS:
                                     QStringLiteral("ps3/Other.ps3")}));
     }
 
+    void excludedSystems()
+    {
+        // The desktop scan skips excluded system folders, whatever their case.
+        QTemporaryDir root;
+        const QString roms = root.filePath(QStringLiteral("ROMs"));
+        for (const QString& rel : {QStringLiteral("snes/Mario.sfc"), QStringLiteral("steam/Hades.steam"), QStringLiteral("Windows/Doom.bat")})
+        {
+            QVERIFY(QDir().mkpath(QFileInfo(roms + QLatin1Char('/') + rel).absolutePath()));
+            QFile f(roms + QLatin1Char('/') + rel);
+            QVERIFY(f.open(QIODevice::WriteOnly));
+            f.write("x");
+        }
+        LibraryScanOptions options;
+        options.romDir = roms;
+        options.esdeDir = root.filePath(QStringLiteral("ES-DE"));
+        options.excludedSystems = {QStringLiteral("steam"), QStringLiteral(" windows ")};
+        const std::shared_ptr<Library> scanned = LibraryScanner::scan(options);
+        QVERIFY(scanned);
+        QCOMPARE(scanned->games.size(), 1);
+        QCOMPARE(scanned->games.first().key, QStringLiteral("snes/Mario.sfc"));
+        QVERIFY(scanned->isExcluded(QStringLiteral("Windows")));
+        QVERIFY(LibraryScanner::defaultExcludedSystems().contains(QStringLiteral("androidapps")));
+
+        // On the device they are neither device-only items nor orphaned media, and they stay in the final paths.
+        Library lib = makeLibrary();
+        lib.excludedSystems = {QStringLiteral("androidapps")};
+        DeviceState state;
+        state.valid = true;
+        state.romFiles.insert(QStringLiteral("androidapps/Chrome.app"), 1);
+        state.romFiles.insert(QStringLiteral("gba/Orphan.gba"), 300);
+        state.mediaFiles.insert(QStringLiteral("androidapps/covers/Chrome.png"), 5);
+        state.mediaFiles.insert(QStringLiteral("gba/covers/Orphan.png"), 5);
+        state.mediaFiles.insert(QStringLiteral("gba/covers/Gone.png"), 5);
+        const QVector<DeviceOnlyItem> orphans = DeviceStatus::findDeviceOnly(lib, state, {});
+        QCOMPARE(orphans.size(), 1);
+        QCOMPARE(orphans.first().key, QStringLiteral("gba/Orphan.gba"));
+
+        SyncOptions opts;
+        opts.deleteOrphanMedia = true;
+        const SyncPlan plan = SyncPlanner::plan(lib, state, profile(), {}, orphans, {QStringLiteral("gba/Orphan.gba")}, opts);
+        QCOMPARE(plan.deleteFiles, QStringList{QStringLiteral("/sd/ES-DE/downloaded_media/gba/covers/Gone.png")});
+        QVERIFY(plan.finalRomPaths.contains(QStringLiteral("androidapps/Chrome.app")));
+
+        // The computer's collection keeps its own excluded entries but doesn't take the device's.
+        const QString snes = QStringLiteral("snes/a.zip"), pc = QStringLiteral("steam/Hades.steam"), app = QStringLiteral("androidapps/Chrome.app");
+        const auto excluded = [](const QString& key) { return key.startsWith(QLatin1String("steam/")) || key.startsWith(QLatin1String("androidapps/")); };
+        QCOMPARE(MetadataBuilder::desktopCollection({snes, pc, app}, {pc, snes}, excluded), (QStringList{snes, pc}));
+    }
+
     void keepCheckedOrphan()
     {
         const Library lib = makeLibrary();

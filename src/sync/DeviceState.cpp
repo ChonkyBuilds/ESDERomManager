@@ -222,7 +222,7 @@ QVector<DeviceOnlyItem> findDeviceOnly(const Library& library, const DeviceState
             continue; // file at the ROM root (systems.txt, ...)
         const QString system = key.left(slash);
         const QString rel = key.mid(slash + 1);
-        if (system.startsWith(QLatin1Char('.')))
+        if (system.startsWith(QLatin1Char('.')) || library.isExcluded(system))
             continue;
         if (ignoredExtensions.contains(RomGrouping::extension(rel)))
             continue;

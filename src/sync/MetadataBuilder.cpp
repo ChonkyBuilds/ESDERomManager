@@ -115,6 +115,19 @@ QStringList buildCollection(const QStringList& desktopKeys, const QStringList& d
     return out;
 }
 
+QStringList desktopCollection(const QStringList& mergedKeys, const QStringList& desktopKeys,
+                              const std::function<bool(const QString&)>& isExcludedKey)
+{
+    const QSet<QString> own(desktopKeys.begin(), desktopKeys.end());
+    QStringList out;
+    for (const QString& k : mergedKeys)
+    {
+        if (own.contains(k) || !isExcludedKey(k))
+            out << k;
+    }
+    return out;
+}
+
 QByteArray enableCustomCollections(const QByteArray& esSettings, const QStringList& names, bool* changed)
 {
     const auto values = EsdeSettings::parse(esSettings);

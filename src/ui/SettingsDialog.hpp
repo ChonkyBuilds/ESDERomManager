@@ -28,5 +28,6 @@ private:
     QCheckBox* m_cleanFolders = nullptr;
     QCheckBox* m_orphanMedia = nullptr;
     QLineEdit* m_ignored = nullptr;
+    QLineEdit* m_excluded = nullptr;
     QLineEdit* m_adb = nullptr;
 };

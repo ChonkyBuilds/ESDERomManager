@@ -14,6 +14,7 @@ struct LibraryScanOptions
     QString esdeDir;
     QString mediaDir;
     QStringList ignoredExtensions; // lower-case, without dot
+    QStringList excludedSystems;   // system folder names, see defaultExcludedSystems()
 };
 
 namespace LibraryScanner
@@ -32,6 +33,9 @@ QString defaultMediaDir(const QString& esdeDir);
 QString configuredRomDir(const QString& esdeDir);
 
 QStringList defaultIgnoredExtensions();
+// Systems whose entries launch software installed on one machine (PC shortcuts, Android apps imported by ES-DE),
+// so they mean nothing on the other side.
+QStringList defaultExcludedSystems();
 
 // Points one media file of a game at a replacement (another file name or size) and keeps the game's media total
 // right. Returns false when the game or media index does not exist.

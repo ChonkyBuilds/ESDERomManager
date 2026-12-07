@@ -96,6 +96,14 @@ tested. The app target adds the UI. Keep new non-UI logic in `erm_core` with a t
 - **Folder games:** detection still uses `looksLikeDirectoryGame` and the gamelist, not ES-DE's "folders named with
   a valid extension" rule. ES-DE's `wiiu` list lacks `.wiiu`, so that rule would hide existing `Game.wiiu` folders.
 - **Updating the table:** run `python tools/generate_esde_systems.py` to refresh it from ES-DE's repository.
+- **Excluded systems** (Settings › Library, `LibraryScanner::defaultExcludedSystems`): systems whose entries launch
+  software installed on one machine, such as PC shortcuts (`windows`, `steam`, `epic`, ...) and the `.app` entries
+  ES-DE's game importer makes in `androidapps`/`androidgames`. They are stored in `Library::excludedSystems`, so the
+  scan, the sync and the device-only search agree:
+  - `LibraryScanner` skips their folders, and `findDeviceOnly` skips them on the device.
+  - The planner's orphan-media cleanup skips their media, and `SyncJob` doesn't rewrite their gamelists.
+  - Their device files stay in `finalRomPaths`, so device collections keep their entries.
+  - `MetadataBuilder::desktopCollection` keeps the device's excluded entries out of the desktop collection files.
 
 ### Multi-file games (RomGrouping)
 

@@ -395,6 +395,7 @@ void MainWindow::scanLibrary()
     options.esdeDir = AppSettings::esdeDir();
     options.mediaDir = AppSettings::mediaDirOverride();
     options.ignoredExtensions = AppSettings::ignoredExtensions();
+    options.excludedSystems = AppSettings::excludedSystems();
     if (options.romDir.isEmpty() || !QFileInfo(options.romDir).isDir())
     {
         m_emptyHint->setText(QStringLiteral("No ROM folder configured. Use <b>Library › Library folders...</b> to choose one."));
@@ -453,6 +454,7 @@ void MainWindow::openSettings()
 {
     const SyncOptions before = AppSettings::syncOptions();
     const QStringList ignoredBefore = AppSettings::ignoredExtensions();
+    const QStringList excludedBefore = AppSettings::excludedSystems();
     const QString adbBefore = AppSettings::adbPath();
     SettingsDialog dlg(this);
     if (dlg.exec() != QDialog::Accepted)
@@ -462,7 +464,7 @@ void MainWindow::openSettings()
         m_model->setMediaTypes(after.mediaTypes);
     if (AppSettings::adbPath() != adbBefore)
         m_device->setAdbPath(AppSettings::adbPath());
-    if (AppSettings::ignoredExtensions() != ignoredBefore)
+    if (AppSettings::ignoredExtensions() != ignoredBefore || AppSettings::excludedSystems() != excludedBefore)
         scanLibrary();
 }
 

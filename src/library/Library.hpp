@@ -4,6 +4,7 @@
 
 #include <QHash>
 #include <QMap>
+#include <QSet>
 #include <QString>
 #include <QStringList>
 #include <QVector>
@@ -73,6 +74,14 @@ struct Library
     QVector<Game> games;
     QHash<QString, int> gameIndex;
     QMap<QString, QStringList> collections; // name -> game keys
+    // Lower-case system folders left alone on both sides: not scanned, not listed as device-only, and their
+    // gamelists, media and collection entries are not touched by a sync.
+    QSet<QString> excludedSystems;
+
+    bool isExcluded(const QString& system) const
+    {
+        return !excludedSystems.isEmpty() && excludedSystems.contains(system.toLower());
+    }
 
     const Game* game(const QString& key) const
     {

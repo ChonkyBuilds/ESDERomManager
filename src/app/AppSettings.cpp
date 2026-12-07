@@ -59,6 +59,15 @@ void setIgnoredExtensions(const QStringList& exts)
 {
     settings().setValue(QStringLiteral("library/ignoredExtensions"), exts);
 }
+QStringList excludedSystems()
+{
+    const QVariant v = settings().value(QStringLiteral("library/excludedSystems"));
+    return v.isValid() ? v.toStringList() : LibraryScanner::defaultExcludedSystems();
+}
+void setExcludedSystems(const QStringList& systems)
+{
+    settings().setValue(QStringLiteral("library/excludedSystems"), systems);
+}
 
 QString adbPath()
 {

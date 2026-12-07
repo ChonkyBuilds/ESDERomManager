@@ -36,6 +36,9 @@ ESDE ROM Manager runs on Windows, Linux and macOS. It is free software under the
   with it, and folder games such as `Game.ps3` or `Game.wiiu` are copied as one game.
 - **Only real games are listed.** The app uses ES-DE's own list of file types for each system, so save states and
   other emulator files next to your ROMs are never shown as games and never deleted.
+- **PC games and Android apps are left alone.** Systems that hold shortcuts to software installed on one machine,
+  such as `windows`, `steam` and `epic` on the computer or the Android apps ES-DE imports on the handheld, are skipped
+  on both sides. Those shortcuts only work on the machine that made them.
 - **Your progress is kept.** Play counts, last-played dates and per-game emulator choices made on the handheld are
   preserved. Everything else (names, descriptions, ratings, ...) comes from the computer.
 - **Custom collections.** Collections from the computer and the handheld are merged, so games you added to a
@@ -227,7 +230,14 @@ side copies that file over the other one. Videos and manuals open in your defaul
   - Restart ES-DE on the handheld after a sync (on by default and recommended: ES-DE reads its game lists only when
     it starts).
   - Clean-up: remove folders left empty, and delete media on the handheld whose game isn't there.
-- **Library:** extra file types to ignore when scanning.
+- **Library:**
+  - Extra file types to ignore when scanning.
+  - **Excluded systems**: system folders left alone on both sides. Their games aren't listed, copied or deleted,
+    and their gamelists and media on the handheld aren't changed. By default these are `ags`, `android`,
+    `androidapps`, `androidgames`, `desktop`, `emulators`, `epic`, `kodi`, `lutris`, `pcarcade`, `steam`, `type-x`
+    and `windows`, whose entries are shortcuts to installed software: PC games and programs on the computer, and on
+    the handheld the apps ES-DE imports and the shortcuts made by Winlator, GameNative or GameHub. Remove a system
+    from the list if you do want to sync it.
 - **ADB:** the adb program to use, or a download of Google's platform-tools.
 
 The app's own settings are stored in `ESDERomManager.ini`, in `%APPDATA%\ESDERomManager` on Windows and
@@ -248,6 +258,8 @@ The app's own settings are stored in `ESDERomManager.ini`, in `%APPDATA%\ESDERom
   interrupted copy. Syncing copies the right file again.
 - **A file isn't shown as a game:** ES-DE doesn't accept that file type for the system. ES-DE wouldn't list it either.
   If you added the type in ES-DE's `custom_systems/es_systems.xml`, the app uses that too.
+- **A whole system is missing, such as `windows` or `steam`:** it is in the excluded systems under
+  **Settings › Library**. Remove it from the list to sync it.
 - **ES-DE on the handheld still shows the old games:** make sure **Restart ES-DE on the device after syncing** is on
   under **Settings › Sync**, or close and reopen ES-DE yourself.
 

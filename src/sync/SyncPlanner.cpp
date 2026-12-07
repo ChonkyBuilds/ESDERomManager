@@ -212,7 +212,8 @@ SyncPlan plan(const Library& library, const DeviceState& state, const DeviceProf
     {
         for (auto it = deviceMedia.constBegin(); it != deviceMedia.constEnd(); ++it)
         {
-            if (!mediaStemsOnDevice.contains(it.key()))
+            // Excluded systems have no games in the plan, so all their media would look orphaned.
+            if (!mediaStemsOnDevice.contains(it.key()) && !library.isExcluded(it.key().section(QLatin1Char('/'), 0, 0)))
                 deleteMediaForStem(it.key());
         }
     }

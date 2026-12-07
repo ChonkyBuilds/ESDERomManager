@@ -56,7 +56,7 @@ struct GameDeviceStatus
     int mediaMissing = 0; // media of the synced types not (identically) on the device
 };
 
-// Files on the device that belong to no game of the desktop library.
+// Files on the device that belong to no game of the desktop library. Systems the library excludes are skipped.
 struct DeviceOnlyItem
 {
     QString key; // system/relPath
