@@ -60,7 +60,12 @@ private:
     void startSync();
     // Applies the pending change of these games only; every other game is left as is.
     void startScopedSync(const QSet<QString>& keys);
-    void runSync(const QSet<QString>* scope);
+    // `onlyCollection`: write just this custom collection (whatever the Sync settings say) instead of all of them.
+    void runSync(const QSet<QString>* scope, const QString& onlyCollection = {});
+    // Re-reads the desktop's custom collections after a sync wrote them.
+    void reloadDesktopCollections();
+    void updateCollectionColumn();
+    void setInCurrentCollection(const QVector<int>& sourceRows, bool in);
     void scheduleSummary();
     void updateSummary();
     void updateFilter();
@@ -71,6 +76,7 @@ private:
     QVector<int> selectedSourceRows() const;
     void showTableMenu(const QPoint& pos);
     void showSidebarMenu(const QPoint& pos);
+    void showCollectionMenu(const QString& name, const QPoint& pos);
     void showHeaderMenu(const QPoint& pos);
     void showAbout();
     void compareMedia(int sourceRow, int mediaIndex);

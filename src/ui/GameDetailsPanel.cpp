@@ -193,8 +193,9 @@ void GameDetailsPanel::showRow(const GameTableModel* model, int sourceRow)
     if (g->rating >= 0)
         add(QStringLiteral("Rating"), QStringLiteral("%1 / 5").arg(g->rating * 5.0, 0, 'f', 1));
     add(QStringLiteral("Size"), Format::size(g->totalSize) + (g->mediaSize > 0 ? QStringLiteral(" (+%1 media)").arg(Format::size(g->mediaSize)) : QString()));
-    if (!g->collections.isEmpty())
-        add(QStringLiteral("Collections"), g->collections.join(QStringLiteral(", ")));
+    const QStringList collections = model->collectionsOf(g->key); // merged with the device's, with pending edits
+    if (!collections.isEmpty())
+        add(QStringLiteral("Collections"), collections.join(QStringLiteral(", ")));
     QStringList flags;
     if (g->favorite)
         flags << QStringLiteral("favorite");

@@ -2,6 +2,8 @@
 
 #include "adb/AdbClient.hpp"
 #include "adb/AdbParsers.hpp"
+#include "esde/Collections.hpp"
+#include "esde/EsdeSystems.hpp"
 #include "library/RomGrouping.hpp"
 #include "util/ShellQuote.hpp"
 
@@ -29,6 +31,42 @@ bool listSizes(const QString& serial, const QString& dir, QHash<QString, qint64>
     *out = AdbParsers::parseSizeListing(r.stdOut);
     return true;
 }
+
+// Fails rather than skipping a file it cannot read: a collection missing from the scan would lose its device-only
+// entries when the merged collection is written back.
+bool readCollections(const QString& serial, const DeviceProfile& profile, QMap<QString, QStringList>* out, QString* error)
+{
+    out->clear();
+    AdbSync sync(serial);
+    const QString dir = profile.esdeDir + QStringLiteral("/collections");
+    QVector<RemoteEntry> entries;
+    QString err;
+    if (!sync.list(dir, &entries, &err))
+    {
+        bool notFound = false;
+        RemoteEntry entry;
+        if (!sync.stat(dir, &entry, nullptr, &notFound) && notFound)
+            return true;
+        if (error)
+            *error = QStringLiteral("Cannot list the custom collections: %1").arg(err);
+        return false;
+    }
+    for (const RemoteEntry& e : entries)
+    {
+        const QString name = Collections::nameFromFileName(e.name);
+        if (name.isEmpty() || e.isDir())
+            continue;
+        QByteArray data;
+        if (!sync.pullData(dir + QLatin1Char('/') + e.name, &data, &err))
+        {
+            if (error)
+                *error = QStringLiteral("Cannot read the custom collection %1: %2").arg(name, err);
+            return false;
+        }
+        out->insert(name, Collections::parse(data, profile.romDir));
+    }
+    return true;
+}
 } // namespace
 
 namespace DeviceScanner
@@ -43,6 +81,10 @@ bool scan(const QString& serial, const DeviceProfile& profile, DeviceState* stat
     if (progress)
         progress(QStringLiteral("Listing media on device..."));
     if (!listSizes(serial, profile.effectiveMediaDir(), &s.mediaFiles, error))
+        return false;
+    if (progress)
+        progress(QStringLiteral("Reading custom collections on device..."));
+    if (!readCollections(serial, profile, &s.collections, error))
         return false;
 
     // Free space of the ROM folder (or its closest existing parent).
@@ -169,6 +211,7 @@ QVector<DeviceOnlyItem> findDeviceOnly(const Library& library, const DeviceState
     };
 
     QMap<QString, DeviceOnlyItem> items; // sorted by key
+    QHash<QString, QSet<QString>> systemExtensions;
     for (auto it = state.romFiles.constBegin(); it != state.romFiles.constEnd(); ++it)
     {
         const QString& key = it.key();
@@ -183,6 +226,9 @@ QVector<DeviceOnlyItem> findDeviceOnly(const Library& library, const DeviceState
             continue;
         if (ignoredExtensions.contains(RomGrouping::extension(rel)))
             continue;
+        auto exts = systemExtensions.constFind(system);
+        if (exts == systemExtensions.constEnd())
+            exts = systemExtensions.insert(system, EsdeSystems::extensions(system));
 
         QString itemRel = rel;
         bool isDir = false;
@@ -196,6 +242,9 @@ QVector<DeviceOnlyItem> findDeviceOnly(const Library& library, const DeviceState
                 isDir = true;
             }
         }
+        // A loose file ES-DE would not show for its system (a save state, say) is no game; folder games keep all files.
+        if (!isDir && !EsdeSystems::isGameFile(exts.value(), rel))
+            continue;
         const QString itemKey = system + QLatin1Char('/') + itemRel;
         DeviceOnlyItem& item = items[itemKey];
         if (item.key.isEmpty())

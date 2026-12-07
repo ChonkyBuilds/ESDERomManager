@@ -136,8 +136,10 @@ bool looksLikeDirectoryGame(const QString& dirName)
 }
 
 QVector<Group> group(const QVector<File>& files, const QSet<QString>& ignoredExtensions,
-                     const std::function<QByteArray(const QString&)>& readFile)
+                     const std::function<QByteArray(const QString&)>& readFile, const QSet<QString>& gameExtensions)
 {
+    auto validForSystem = [&gameExtensions](const QString& ext) { return gameExtensions.isEmpty() || gameExtensions.contains(ext); };
+
     // Case-insensitive lookup so that references written with other casing still match.
     QHash<QString, int> exact;
     QHash<QString, int> folded;
@@ -160,7 +162,7 @@ QVector<Group> group(const QVector<File>& files, const QSet<QString>& ignoredExt
     for (int i = 0; i < files.size(); ++i)
     {
         const QString ext = extension(files[i].relPath);
-        if (!isContainerExtension(ext))
+        if (!isContainerExtension(ext) || !validForSystem(ext))
             continue;
         const QByteArray content = readFile ? readFile(files[i].relPath) : QByteArray();
         for (const QString& r : parseReferences(files[i].relPath, content))
@@ -178,7 +180,8 @@ QVector<Group> group(const QVector<File>& files, const QSet<QString>& ignoredExt
     for (int i = 0; i < files.size(); ++i)
     {
         const File& f = files[i];
-        if (referenced[i] || f.hidden || ignoredExtensions.contains(extension(f.relPath)))
+        const QString ext = extension(f.relPath);
+        if (referenced[i] || f.hidden || ignoredExtensions.contains(ext) || !validForSystem(ext))
             continue;
         Group g;
         g.relPath = f.relPath;

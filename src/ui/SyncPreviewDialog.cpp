@@ -10,7 +10,8 @@
 #include <QVBoxLayout>
 
 SyncPreviewDialog::SyncPreviewDialog(const SyncPlan& plan, const Library& library, const DeviceState& state,
-                                     const SyncOptions& options, QWidget* parent)
+                                     const SyncOptions& options, const QStringList& collections,
+                                     const QStringList& editedCollections, QWidget* parent)
     : QDialog(parent)
 {
     setWindowTitle(QStringLiteral("Sync preview"));
@@ -29,9 +30,16 @@ SyncPreviewDialog::SyncPreviewDialog(const SyncPlan& plan, const Library& librar
     QStringList meta;
     if (options.syncGamelists)
         meta << QStringLiteral("gamelists");
-    if (options.syncCollections && !library.collections.isEmpty())
-        meta << QStringLiteral("custom collections");
     lines << QStringLiteral("<b>Metadata:</b> %1").arg(meta.isEmpty() ? QStringLiteral("not synced") : meta.join(QStringLiteral(" and ")) + QStringLiteral(" are rewritten for the synced games"));
+    if (!collections.isEmpty())
+    {
+        QStringList names;
+        for (const QString& name : collections)
+            names << (editedCollections.contains(name) ? QStringLiteral("<b>%1</b> (edited)") : QStringLiteral("%1")).arg(name.toHtmlEscaped());
+        lines << QStringLiteral("<b>Custom collections:</b> %1 &mdash; merged from the computer and the device and saved on both "
+                                "(on the device they list only the games that are on it)")
+                     .arg(names.join(QStringLiteral(", ")));
+    }
 
     const qint64 needed = plan.pushBytes() - plan.freedBytes;
     if (state.freeBytes >= 0)

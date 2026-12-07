@@ -41,6 +41,9 @@ QStringList parseReferences(const QString& containerRelPath, const QByteArray& c
 bool looksLikeDirectoryGame(const QString& dirName);
 
 // readFile returns the content of a container file (relPath -> bytes).
+// gameExtensions: the extensions ES-DE accepts for the system (EsdeSystems::extensions); a file with another
+// extension is no game, and a container with another extension claims no members. Empty: any extension.
 QVector<Group> group(const QVector<File>& files, const QSet<QString>& ignoredExtensions,
-                     const std::function<QByteArray(const QString&)>& readFile);
+                     const std::function<QByteArray(const QString&)>& readFile,
+                     const QSet<QString>& gameExtensions = {});
 } // namespace RomGrouping

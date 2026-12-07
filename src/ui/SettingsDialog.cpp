@@ -60,7 +60,7 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     m_gamelists->setChecked(opts.syncGamelists);
     m_playStats = new QCheckBox(QStringLiteral("Keep play count / last played recorded on the device"), metaBox);
     m_playStats->setChecked(opts.preservePlayStats);
-    m_collections = new QCheckBox(QStringLiteral("Copy custom collections (only games that are on the device)"), metaBox);
+    m_collections = new QCheckBox(QStringLiteral("Sync custom collections (merged from the computer and the device, saved on both)"), metaBox);
     m_collections->setChecked(opts.syncCollections);
     m_enableCollections = new QCheckBox(QStringLiteral("Enable copied collections in ES-DE on the device"), metaBox);
     m_enableCollections->setChecked(opts.enableCollections);
@@ -95,8 +95,11 @@ SettingsDialog::SettingsDialog(QWidget* parent)
     connect(resetIgnored, &QPushButton::clicked, this,
             [this]() { m_ignored->setText(LibraryScanner::defaultIgnoredExtensions().join(QStringLiteral(", "))); });
     libLayout->addRow(QString(), resetIgnored);
-    auto* note = new QLabel(QStringLiteral("Files with these extensions are never treated as games (they are still copied "
-                                           "when they belong to a game folder). Rescan the library after changing."), libPage);
+    auto* note = new QLabel(QStringLiteral("Only files ES-DE accepts for their system count as games (its list of file "
+                                           "extensions per system, plus custom_systems/es_systems.xml). Files with the "
+                                           "extensions above are skipped as well, also in system folders ES-DE does not know. "
+                                           "Files inside a game folder are always copied with it. Rescan the library after "
+                                           "changing."), libPage);
     note->setWordWrap(true);
     libLayout->addRow(note);
     tabs->addTab(libPage, QStringLiteral("Library"));

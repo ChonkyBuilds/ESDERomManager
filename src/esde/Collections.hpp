@@ -20,4 +20,10 @@ QString fileNameFromName(const QString& name);
 
 // Reads every custom-*.cfg in a collections folder: name -> keys.
 QMap<QString, QStringList> loadFolder(const QString& collectionsDir, const QString& romDir);
+
+// One collection as kept on two sides: the desktop's entries in their order, then the device's entries the desktop
+// lacks.
+QStringList merge(const QStringList& desktop, const QStringList& device);
+// Every collection of either side, merged by name.
+QMap<QString, QStringList> mergeAll(const QMap<QString, QStringList>& desktop, const QMap<QString, QStringList>& device);
 } // namespace Collections

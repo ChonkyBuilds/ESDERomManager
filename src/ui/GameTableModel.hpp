@@ -4,6 +4,8 @@
 #include "sync/DeviceState.hpp"
 
 #include <QAbstractTableModel>
+#include <QHash>
+#include <QMap>
 #include <QSet>
 
 #include <memory>
@@ -26,6 +28,7 @@ public:
         ColYear,
         ColPlayers,
         ColPath,
+        ColCollection, // last, so that saved header states still fit; MainWindow shows it next to the name
         ColCount
     };
     enum Role
@@ -56,6 +59,8 @@ public:
     explicit GameTableModel(QObject* parent = nullptr);
 
     void setLibrary(std::shared_ptr<const Library> library);
+    // Swaps in a library with the same games (new collections, say) and keeps the ticks and device status.
+    void replaceLibrary(std::shared_ptr<const Library> library);
     std::shared_ptr<const Library> library() const
     {
         return m_library;
@@ -119,8 +124,28 @@ public:
     }
     Summary summary() const;
 
+    // Custom collections: the desktop's, merged with the device's while a device is scanned, with the user's edits
+    // applied. The edits survive rescans until they are synced or reverted.
+    const QMap<QString, QStringList>& collections() const
+    {
+        return m_collections;
+    }
+    QStringList collectionsOf(const QString& key) const;
+    bool isInCollection(int row, const QString& name) const;
+    // The collection edited in the ColCollection ("Include") column: the one selected in the sidebar, or empty.
+    const QString& currentCollection() const
+    {
+        return m_currentCollection;
+    }
+    void setCurrentCollection(const QString& name);
+    void setInCurrentCollection(const QVector<int>& rows, bool in);
+    // Collections whose games differ from the merged lists because of the user's edits.
+    QStringList editedCollections() const;
+    void clearCollectionEdits(const QStringList& names);
+
 Q_SIGNALS:
     void checkStatesChanged();
+    void collectionsChanged();
 
 private:
     struct Row
@@ -131,6 +156,8 @@ private:
         GameDeviceStatus status;
     };
     void rebuildRows();
+    void rebuildCollections();
+    void applyCollectionEdits(const QString& name);
     QString statusText(const Row& row) const;
     qint64 rowSize(const Row& row) const;
 
@@ -141,4 +168,15 @@ private:
     DeviceState m_state;
     QSet<QString> m_mediaTypes;
     bool m_hasDevice = false;
+
+    struct CollectionEdit
+    {
+        QStringList added;     // not in the merged list
+        QSet<QString> removed; // in the merged list
+    };
+    QMap<QString, QStringList> m_baseCollections; // merged, without edits
+    QMap<QString, CollectionEdit> m_collectionEdits;
+    QMap<QString, QStringList> m_collections;     // with edits
+    QHash<QString, QSet<QString>> m_collectionSets;
+    QString m_currentCollection;
 };

@@ -4,6 +4,7 @@
 
 #include <QDateTime>
 #include <QHash>
+#include <QMap>
 #include <QSet>
 #include <QString>
 #include <QVector>
@@ -35,6 +36,7 @@ struct DeviceState
     bool valid = false;
     QHash<QString, qint64> romFiles;   // "system/rel/path" -> size
     QHash<QString, qint64> mediaFiles; // "system/type/rel/path" -> size
+    QMap<QString, QStringList> collections; // custom collections on the device: name -> game keys
     qint64 freeBytes = -1;
     qint64 totalBytes = -1;
     QDateTime scannedAt;
@@ -69,7 +71,7 @@ namespace DeviceScanner
 {
 using Progress = std::function<void(const QString& status)>;
 
-// Lists the ROM and media folders of the device (blocking).
+// Lists the ROM and media folders of the device and reads its custom collections (blocking).
 bool scan(const QString& serial, const DeviceProfile& profile, DeviceState* state, QString* error,
           const Progress& progress = {});
 } // namespace DeviceScanner

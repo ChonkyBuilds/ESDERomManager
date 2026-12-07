@@ -87,12 +87,7 @@ void SidebarTree::rebuild()
             item->setData(0, NameRole, s->name);
             item->setToolTip(0, QStringLiteral("%1 (%2)").arg(s->fullName, s->name));
         }
-        for (auto it = lib->collections.constBegin(); it != lib->collections.constEnd(); ++it)
-        {
-            auto* item = new QTreeWidgetItem(m_collectionsRoot, {it.key()});
-            item->setData(0, KindRole, KindCollection);
-            item->setData(0, NameRole, it.key());
-        }
+        addCollectionItems();
     }
     m_collectionsRoot->setHidden(m_collectionsRoot->childCount() == 0);
     m_systemsRoot->setExpanded(true);
@@ -101,6 +96,52 @@ void SidebarTree::rebuild()
     m_updating = false;
     updateCounts();
     Q_EMIT filterChanged();
+}
+
+void SidebarTree::addCollectionItems()
+{
+    for (auto it = m_gameModel->collections().constBegin(); it != m_gameModel->collections().constEnd(); ++it)
+    {
+        auto* item = new QTreeWidgetItem(m_collectionsRoot, {it.key()});
+        item->setData(0, KindRole, KindCollection);
+        item->setData(0, NameRole, it.key());
+    }
+}
+
+void SidebarTree::updateCollections()
+{
+    if (!m_gameModel || !m_collectionsRoot)
+        return;
+    QStringList names;
+    for (int i = 0; i < m_collectionsRoot->childCount(); ++i)
+        names << m_collectionsRoot->child(i)->data(0, NameRole).toString();
+    if (names == m_gameModel->collections().keys())
+    {
+        updateCounts();
+        return;
+    }
+    // A collection that only exists on the device came or went: rebuild the items, keeping the selection.
+    m_updating = true;
+    const QString selected = selectedCollection();
+    const bool wasSelected = !selected.isEmpty();
+    qDeleteAll(m_collectionsRoot->takeChildren());
+    addCollectionItems();
+    m_collectionsRoot->setHidden(m_collectionsRoot->childCount() == 0);
+    bool reselected = false;
+    for (int i = 0; i < m_collectionsRoot->childCount(); ++i)
+    {
+        if (m_collectionsRoot->child(i)->data(0, NameRole).toString() == selected)
+        {
+            m_collectionsRoot->child(i)->setSelected(true);
+            reselected = true;
+        }
+    }
+    if (wasSelected && !reselected && selectedItems().isEmpty())
+        m_allItem->setSelected(true);
+    m_updating = false;
+    updateCounts();
+    if (wasSelected && !reselected)
+        Q_EMIT filterChanged();
 }
 
 void SidebarTree::updateCounts()
@@ -163,7 +204,7 @@ void SidebarTree::updateCounts()
         for (int i = 0; i < m_collectionsRoot->childCount(); ++i)
         {
             QTreeWidgetItem* item = m_collectionsRoot->child(i);
-            const QStringList keys = lib->collections.value(item->data(0, NameRole).toString());
+            const QStringList keys = m_gameModel->collections().value(item->data(0, NameRole).toString());
             Counts c;
             for (const QString& key : keys)
             {
@@ -186,6 +227,12 @@ QString SidebarTree::systemAt(const QPoint& pos) const
 {
     const QTreeWidgetItem* item = itemAt(pos);
     return item && item->data(0, KindRole).toInt() == KindSystem ? item->data(0, NameRole).toString() : QString();
+}
+
+QString SidebarTree::collectionAt(const QPoint& pos) const
+{
+    const QTreeWidgetItem* item = itemAt(pos);
+    return item && item->data(0, KindRole).toInt() == KindCollection ? item->data(0, NameRole).toString() : QString();
 }
 
 QSet<QString> SidebarTree::selectedSystems() const

@@ -181,6 +181,37 @@ private Q_SLOTS:
         QVERIFY(!LibraryScanner::replaceMedia(&lib, QStringLiteral("snes/Mario.zip"), 2, QStringLiteral("x.png"), 1));
     }
 
+    void setCollections()
+    {
+        Library lib = makeLibrary();
+        lib.games[1].collections << QStringLiteral("Old");
+        LibraryScanner::setCollections(&lib, {{QStringLiteral("RPGs"), {QStringLiteral("snes/Zelda.zip"), QStringLiteral("gba/dev.gba")}},
+                                              {QStringLiteral("Mario"), {QStringLiteral("snes/Mario.zip"), QStringLiteral("snes/Zelda.zip")}}});
+        QCOMPARE(lib.collections.size(), 2);
+        QCOMPARE(lib.games[0].collections, QStringList{QStringLiteral("Mario")});
+        QCOMPARE(lib.games[1].collections, (QStringList{QStringLiteral("Mario"), QStringLiteral("RPGs")}));
+        QVERIFY(lib.games[2].collections.isEmpty());
+    }
+
+    void deviceOnlySkipsNonGames()
+    {
+        const Library lib = makeLibrary();
+        DeviceState state;
+        state.valid = true;
+        state.romFiles.insert(QStringLiteral("nds/Mario Kart.nds"), 100);
+        state.romFiles.insert(QStringLiteral("nds/Mario Kart.ml0"), 10); // save state next to the ROM
+        state.romFiles.insert(QStringLiteral("nds/saves/Mario Kart.dsv"), 10);
+        state.romFiles.insert(QStringLiteral("snes/Mario.srm"), 10);      // save of a desktop game
+        state.romFiles.insert(QStringLiteral("mysystem/Game.whatever"), 5); // unknown system: everything counts
+        state.romFiles.insert(QStringLiteral("ps3/Other.ps3/PS3_GAME/EBOOT.BIN"), 5); // folder game: all its files
+        const QVector<DeviceOnlyItem> orphans = DeviceStatus::findDeviceOnly(lib, state, {});
+        QStringList keys;
+        for (const DeviceOnlyItem& item : orphans)
+            keys << item.key;
+        QCOMPARE(keys, (QStringList{QStringLiteral("mysystem/Game.whatever"), QStringLiteral("nds/Mario Kart.nds"),
+                                    QStringLiteral("ps3/Other.ps3")}));
+    }
+
     void keepCheckedOrphan()
     {
         const Library lib = makeLibrary();

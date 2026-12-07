@@ -16,11 +16,13 @@ public:
     void setModel(GameTableModel* model);
     void rebuild();      // after the library changed
     void updateCounts(); // after check states / device status changed
+    void updateCollections(); // after the model's collections changed (a device's own collections appear)
 
     QSet<QString> selectedSystems() const;
     QString selectedCollection() const;
     // The system of the item at a viewport position, or empty when it is not a system.
     QString systemAt(const QPoint& pos) const;
+    QString collectionAt(const QPoint& pos) const;
 
 Q_SIGNALS:
     void filterChanged();
@@ -29,6 +31,7 @@ Q_SIGNALS:
 
 private:
     void onItemChanged(QTreeWidgetItem* item, int column);
+    void addCollectionItems();
 
     GameTableModel* m_gameModel = nullptr;
     QTreeWidgetItem* m_allItem = nullptr;

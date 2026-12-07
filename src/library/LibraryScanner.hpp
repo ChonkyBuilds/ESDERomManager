@@ -36,4 +36,6 @@ QStringList defaultIgnoredExtensions();
 // Points one media file of a game at a replacement (another file name or size) and keeps the game's media total
 // right. Returns false when the game or media index does not exist.
 bool replaceMedia(Library* library, const QString& gameKey, int mediaIndex, const QString& relPath, qint64 size);
+// Replaces the custom collections and each game's list of the collections it is in.
+void setCollections(Library* library, const QMap<QString, QStringList>& collections);
 } // namespace LibraryScanner

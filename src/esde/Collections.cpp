@@ -2,6 +2,7 @@
 
 #include <QDir>
 #include <QFile>
+#include <QSet>
 
 namespace Collections
 {
@@ -66,5 +67,28 @@ QMap<QString, QStringList> loadFolder(const QString& collectionsDir, const QStri
         result.insert(nameFromFileName(f), parse(file.readAll(), romDir));
     }
     return result;
+}
+
+QStringList merge(const QStringList& desktop, const QStringList& device)
+{
+    QStringList out = desktop;
+    QSet<QString> seen(desktop.begin(), desktop.end());
+    for (const QString& key : device)
+    {
+        if (!seen.contains(key))
+        {
+            seen.insert(key);
+            out << key;
+        }
+    }
+    return out;
+}
+
+QMap<QString, QStringList> mergeAll(const QMap<QString, QStringList>& desktop, const QMap<QString, QStringList>& device)
+{
+    QMap<QString, QStringList> out = desktop;
+    for (auto it = device.constBegin(); it != device.constEnd(); ++it)
+        out[it.key()] = merge(desktop.value(it.key()), it.value());
+    return out;
 }
 } // namespace Collections

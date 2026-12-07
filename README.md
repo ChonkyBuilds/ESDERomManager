@@ -18,6 +18,10 @@ or deletes the ROMs, their scraped media, the gamelist metadata (including custo
   side, and whether they are identical. Videos and manuals open in your default player or viewer. Device copies are
   fetched into a temporary folder that is removed when the app closes. **Sync using this version** under either side
   replaces the other side's file with it.
+- **Only real games are listed.** A file counts as a game only if ES-DE accepts its extension for that system, using
+  ES-DE's own lists plus your `custom_systems/es_systems.xml`. Save states and other emulator files next to the ROMs
+  (a melonDS `.ml0` in `nds`, say) are left out on the computer and on the device. **Settings › Library** can skip
+  more file types.
 - **Multi-file games are grouped.**
   - `.m3u`, `.cue`, `.gdi`, `.ccd`, `.mds` and `.toc` files take their discs and tracks with them.
   - Folders named like files (`Game.ps3`, `Game.wiiu`) are treated as one game.
@@ -25,7 +29,13 @@ or deletes the ROMs, their scraped media, the gamelist metadata (including custo
 - **Metadata sync.**
   - Gamelists are merged so the desktop's names, descriptions and other metadata win.
   - The device's play counts, last-played dates and alternative-emulator choices are preserved.
-  - Custom collections are filtered to the games that are on the device and enabled in ES-DE's settings.
+- **Custom collections** are read from both the computer and the device and merged, so games added to a collection
+  on the handheld are kept, and collections that exist only on the device show up too.
+  - Select a collection in the sidebar to get an **Include** checkbox column in the game list. Tick or untick games
+    to add them to or remove them from that collection. The column is hidden when a system or **All games** is
+    selected. You can also right-click games and choose **Add to collection** or **Remove from collection**.
+  - A sync saves the merged collections on both sides. The computer's copy lists every game. The device's copy lists
+    only the games that are on it, and the collection is enabled in ES-DE's settings there.
 - **Sync preview.** Before anything changes, you see what will be copied, updated and deleted, and the free space left.
 - **Device manager.** Wireless debugging pairing and connecting, with devices discovered over mDNS. USB devices work too.
   While the app connects to a device and reads its files, a progress window shows what it is doing. Cancel
@@ -53,7 +63,9 @@ Google's platform-tools for you.
 4. **Tick and sync:** the *Pending* column shows what will happen to each game. **Sync to device** shows a preview, then
    runs the sync. ES-DE is closed on the device first, so it can't overwrite the new gamelists when it exits.
    To sync only part of the library, right-click games and choose **Sync only this game**, or right-click a system
-   in the sidebar and choose **Sync this system only**. Everything else stays as it is on the device.
+   in the sidebar and choose **Sync this system only**. Right-click a custom collection for **Sync this collection
+   only**: it syncs that collection's games with pending changes and saves that one collection file. Everything
+   else stays as it is on the device.
 
 Under **Settings › Sync** you choose which media types to copy (videos and manuals are off by default), whether to sync
 gamelists and collections, and a few cleanup options.
@@ -113,7 +125,8 @@ src/ui/        Qt Widgets user interface
 tests/         unit tests (Qt Test) for the non-UI code
 cmake/         aqt-based Qt download
 packaging/     Linux desktop entry
-tools/         icon generator (python tools/make_icon.py src/resources/icons)
+tools/         icon generator (python tools/make_icon.py src/resources/icons) and the ES-DE systems table generator
+               (python tools/generate_esde_systems.py)
 ```
 
 ## License

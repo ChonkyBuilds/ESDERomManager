@@ -92,6 +92,30 @@ private Q_SLOTS:
         QVERIFY(findGroup(groups, QStringLiteral("Sonic.bin")));
         QVERIFY(!findGroup(groups, QStringLiteral("readme.txt")));
     }
+
+    void systemExtensions()
+    {
+        const QVector<File> files = {
+            {QStringLiteral("Mario Kart.nds"), 100, false},
+            {QStringLiteral("Mario Kart.ml0"), 10, false}, // melonDS save state
+            {QStringLiteral("Mario Kart.ml1"), 10, false},
+            {QStringLiteral("Zelda.zip"), 50, false},
+            {QStringLiteral("Disc.cue"), 1, false},
+            {QStringLiteral("Disc.bin"), 9, false},
+        };
+        auto read = [](const QString& rel) {
+            return rel == QLatin1String("Disc.cue") ? QByteArray("FILE \"Disc.bin\" BINARY\n") : QByteArray();
+        };
+        // .cue is not valid here: it is no game and claims no tracks, so Disc.bin stands alone, as in ES-DE.
+        const QVector<Group> groups = RomGrouping::group(files, {}, read, {QStringLiteral("nds"), QStringLiteral("zip"), QStringLiteral("bin")});
+        QStringList names;
+        for (const Group& g : groups)
+            names << g.relPath;
+        names.sort();
+        QCOMPARE(names, (QStringList{QStringLiteral("Disc.bin"), QStringLiteral("Mario Kart.nds"), QStringLiteral("Zelda.zip")}));
+        // Without extensions (an unknown system) every file counts.
+        QCOMPARE(RomGrouping::group(files, {}, read).size(), 5);
+    }
 };
 
 QTEST_GUILESS_MAIN(TestGrouping)

@@ -9,7 +9,8 @@ emulation handheld in sync with an [ES-DE](https://es-de.org) library on the com
 
 1. The user ticks games.
 2. **Sync to device** shows a preview.
-3. The sync then deletes and copies ROMs and media and rewrites the gamelists and custom collections on the device.
+3. The sync then deletes and copies ROMs and media and rewrites the gamelists and custom collections on the device
+   (custom collections on the computer too).
 
 Extras:
 
@@ -47,13 +48,14 @@ ask them to close it.
 | Path | Contents |
 |---|---|
 | `src/adb/` | `AdbClient`: adb server protocol over TCP 127.0.0.1:5037 (host services, sync v1/v2, shell v2, `track-devices-l`). `AdbLocator`: finding or downloading platform-tools. `AdbParsers`: pure parsers. |
-| `src/esde/` | ES-DE formats: `EsdeSettings` (es_settings.xml), `Gamelist`, `Collections` (`custom-NAME.cfg`), `EsdeSystems` (system names, media types). |
+| `src/esde/` | ES-DE formats: `EsdeSettings` (es_settings.xml), `Gamelist`, `Collections` (`custom-NAME.cfg`), `EsdeSystems` (system names, the file extensions ES-DE accepts per system, media types). |
 | `src/library/` | `LibraryScanner` (desktop scan into `Library`) and `RomGrouping` (multi-file games). |
 | `src/sync/` | `DeviceScanner`/`DeviceStatus` (DeviceState.*), `SyncPlanner`, `MetadataBuilder`, `DeviceJob` and its subclasses `SyncJob`, `TransferJob` and `ApkInstaller`. |
 | `src/app/` | `AppSettings`: typed QSettings, in INI format (`%APPDATA%/ESDERomManager/ESDERomManager.ini` on Windows). |
 | `src/util/` | `Format` (sizes, `Format::count` plurals), `ShellQuote` (quoting and batched `rm`), `ZipArchive` (wraps private QZipReader). |
 | `src/ui/` | Qt Widgets: `MainWindow`, `DeviceController`, `GameTableModel`, `GameFilterProxy`, `GameDetailsPanel`, `SidebarTree`, `FileManagerWidget`, `AppsWidget`, and dialogs. |
 | `tests/` | Qt Test suites for the core: `test_esde`, `test_grouping`, `test_adb_parsers` and `test_sync`. |
+| `tools/` | `make_icon.py` (app icon) and `generate_esde_systems.py`, which regenerates `src/esde/EsdeSystemsData.inc` from ES-DE's `es_systems.xml` files. |
 | `.github/workflows/` | `ci.yml` (build and test on 3 OSes) and `release.yml` (on `v*` tags: zip, universal dmg, AppImage, draft release). |
 
 Everything except `src/ui/` and `main.cpp` builds into the static library `erm_core`, which has no widgets and is unit
@@ -78,6 +80,22 @@ tested. The app target adds the UI. Keep new non-UI logic in `erm_core` with a t
   serial. This is because wireless serials (`ip:port`) change every session. It holds `romDir`, `esdeDir` and an
   optional `mediaDir` (default `<esdeDir>/downloaded_media`).
 
+### Which files are games
+
+- **ES-DE's rule:** a file counts as a game only if ES-DE accepts its extension for the system.
+  `EsdeSystems::extensions()` gives the union over Windows, Linux, macOS and Android, from the generated
+  `EsdeSystemsData.inc`. `custom_systems/es_systems.xml` replaces a system's extensions (`loadOverrides`).
+- **Unknown systems:** a system folder ES-DE doesn't know accepts every file.
+- **Ignore list:** the user's ignored extensions (Settings › Library) apply on top.
+- **Both sides:** the rule applies to `LibraryScanner` (through `RomGrouping::group`'s `gameExtensions`) and to
+  `DeviceStatus::findDeviceOnly`. So a save state is neither a desktop game nor a device-only item, and a sync never
+  deletes it.
+- **Not affected:** container members (a `.cue`'s tracks) and the files inside folder games. A container with an
+  extension the system doesn't accept claims no members.
+- **Folder games:** detection still uses `looksLikeDirectoryGame` and the gamelist, not ES-DE's "folders named with
+  a valid extension" rule. ES-DE's `wiiu` list lacks `.wiiu`, so that rule would hide existing `Game.wiiu` folders.
+- **Updating the table:** run `python tools/generate_esde_systems.py` to refresh it from ES-DE's repository.
+
 ### Multi-file games (RomGrouping)
 
 - `.m3u`, `.cue`, `.gdi`, `.ccd`, `.mds` and `.toc` files are containers. Their references are resolved
@@ -87,7 +105,9 @@ tested. The app target adds the UI. Keep new non-UI logic in `erm_core` with a t
 
 ### Sync pipeline
 
-1. **Scan the device.** `DeviceScanner::scan` runs one `find -exec stat` shell per folder, plus `df`.
+1. **Scan the device.** `DeviceScanner::scan` runs one `find -exec stat` shell per folder, plus `df`, and reads the
+   device's `custom-*.cfg` into `DeviceState::collections`. A collection file it can't read fails the scan, because
+   writing the merge back without it would drop its device-only entries.
 2. **Show status.** `DeviceStatus::compute` gives Present, Partial or Absent, plus the number of missing media.
    `findDeviceOnly` finds items on the device that aren't in the library.
 3. **Plan.** `SyncPlanner::plan(...)` is pure and tested. It turns ticks into a `SyncPlan`: pushes, deleteFiles,
@@ -107,8 +127,17 @@ tested. The app target adds the UI. Keep new non-UI logic in `erm_core` with a t
    - Desired games take the desktop entry.
    - Device-only games keep the device entry.
    - `playcount`, `lastplayed` and `altemulator` always come from the device.
-7. **Filter collections.** They are cut down to the games on the device. Entries pointing at device-only games are
-   kept.
+7. **Collections.** `GameTableModel` keeps `Collections::mergeAll(desktop, device)` (desktop order, then the device's
+   extra entries) plus the user's edits from the Include column, which survive rescans until synced or reverted.
+   `SyncJob` gets the collections to write: all of them (if **Sync custom collections** is on) or only the one from
+   "Sync this collection only".
+   - On the device, each collection is cut down to the games on it after the sync.
+   - On the desktop, the full list is written (`<esdeDir>/collections`, through `QSaveFile`, only if the keys
+     changed).
+   - Afterwards `MainWindow::reloadDesktopCollections` re-reads the desktop folder and swaps in the library with
+     `GameTableModel::replaceLibrary`, which keeps the ticks. A successful sync clears the edits of the collections
+     it wrote.
+   - Union merge alone can't remove an entry, which is why both sides are written.
 8. **After the sync**, the device is rescanned. After a full sync the ticks reset to the device state. After a scoped
    sync, the other games keep their pending ticks (`m_resetSelectionOnNextState`).
 
@@ -169,9 +198,16 @@ tested. The app target adds the UI. Keep new non-UI logic in `erm_core` with a t
     the pulled device file over the desktop one. Either way a copy with another extension on the replaced side is
     deleted. No rescan follows: `DeviceController::setMediaFile` patches the `DeviceState`, and
     `LibraryScanner::replaceMedia` patches a copy of the `Library`, keeping the ticks.
-- **`MainWindow::showTableMenu`** offers "Sync only this game / the N selected games", and
-  **`MainWindow::showSidebarMenu`** offers "Sync this system only" on a system (all its games with pending changes,
-  hidden ones included). Both go through `startScopedSync`.
+- **`MainWindow::showTableMenu`** offers "Sync only this game / the N selected games", plus "Add to / Remove from
+  collection" for the current collection. **`MainWindow::showSidebarMenu`** offers "Sync this system only" on a
+  system (all its games with pending changes, hidden ones included), and `showCollectionMenu` offers "Sync this
+  collection only" on a collection (its games with pending changes, plus that collection file even with no game
+  changes).
+- **Include column** (`GameTableModel::ColCollection`): it is the last logical column, so saved header states still
+  fit, and it is moved next to the name when it sits at the end.
+  - It edits the model's `currentCollection()`, which is the collection selected in the sidebar, or none.
+  - It is shown only while a collection is selected and a device is scanned (`MainWindow::updateCollectionColumn`).
+  - It is left out of the header menu.
 - **`FileManagerWidget`** is a lazy tree on a `QStandardItemModel` and a `QSortFilterProxyModel`.
   - Folder items carry `PathRole` (the full path) and `StateRole` (NotLoaded, Loading or Loaded), plus a
     "Loading..." placeholder child (with an empty `PathRole`) so the expand arrow shows.

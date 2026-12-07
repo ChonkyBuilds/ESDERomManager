@@ -1,6 +1,7 @@
 #include "ui/MainWindow.hpp"
 
 #include "app/AppSettings.hpp"
+#include "esde/Collections.hpp"
 #include "library/LibraryScanner.hpp"
 #include "sync/SyncJob.hpp"
 #include "ui/AppsWidget.hpp"
@@ -89,9 +90,15 @@ MainWindow::MainWindow()
     const QByteArray geometry = AppSettings::windowState(QStringLiteral("geometry"));
     if (!geometry.isEmpty())
         restoreGeometry(geometry);
+    QHeaderView* tableHeader = m_table->horizontalHeader();
     const QByteArray header = AppSettings::windowState(QStringLiteral("tableHeader"));
     if (!header.isEmpty())
-        m_table->horizontalHeader()->restoreState(header);
+        tableHeader->restoreState(header);
+    // The collection column is the last logical column, so that older saved states still fit; it belongs next to the
+    // name (a state saved before it existed puts it at the end).
+    if (tableHeader->visualIndex(GameTableModel::ColCollection) == GameTableModel::ColCount - 1)
+        tableHeader->moveSection(GameTableModel::ColCount - 1, tableHeader->visualIndex(GameTableModel::ColName) + 1);
+    updateCollectionColumn();
     updateActions();
 }
 
@@ -161,11 +168,15 @@ void MainWindow::buildUi()
         }
         setChecked(rows, checked);
     });
+    connect(m_model, &GameTableModel::collectionsChanged, this, [this]() {
+        m_sidebar->updateCollections();
+        updateCollectionColumn();
+        updateDetails();
+        scheduleSummary();
+    });
     connect(m_sidebar, &SidebarTree::collectionCheckRequested, this, [this](const QString& name, bool checked) {
-        if (!m_library)
-            return;
         QVector<int> rows;
-        for (const QString& key : m_library->collections.value(name))
+        for (const QString& key : m_model->collections().value(name))
         {
             const int r = m_model->rowForKey(key);
             if (r >= 0)
@@ -195,7 +206,7 @@ void MainWindow::buildUi()
     auto* checkVisible = new QPushButton(QStringLiteral("Tick all shown"), center);
     auto* uncheckVisible = new QPushButton(QStringLiteral("Untick all shown"), center);
     auto* revert = new QPushButton(QStringLiteral("Revert"), center);
-    revert->setToolTip(QStringLiteral("Discard pending changes: tick exactly what is on the device"));
+    revert->setToolTip(QStringLiteral("Discard pending changes: tick exactly what is on the device and undo collection edits"));
     filterRow->addWidget(m_search, 1);
     filterRow->addWidget(m_statusFilter);
     filterRow->addWidget(m_showHidden);
@@ -236,6 +247,8 @@ void MainWindow::buildUi()
     m_table->hideColumn(GameTableModel::ColDeveloper);
     m_table->hideColumn(GameTableModel::ColPlayers);
     m_table->hideColumn(GameTableModel::ColPath);
+    m_table->setColumnWidth(GameTableModel::ColCollection, 70);
+    m_table->hideColumn(GameTableModel::ColCollection);
     m_table->setContextMenuPolicy(Qt::CustomContextMenu);
     m_table->installEventFilter(this);
     connect(m_table, &QTableView::customContextMenuRequested, this, &MainWindow::showTableMenu);
@@ -356,7 +369,8 @@ void MainWindow::closeEvent(QCloseEvent* event)
 {
     AppSettings::setWindowState(QStringLiteral("geometry"), saveGeometry());
     AppSettings::setWindowState(QStringLiteral("tableHeader"), m_table->horizontalHeader()->saveState());
-    if (m_model->hasDevice() && m_model->summary().copy + m_model->summary().remove + m_model->summary().update > 0)
+    const GameTableModel::Summary pending = m_model->summary();
+    if (m_model->hasDevice() && (pending.copy + pending.remove + pending.update > 0 || !m_model->editedCollections().isEmpty()))
     {
         if (QMessageBox::question(this, windowTitle(), QStringLiteral("You have changes that were not synced to the device. Quit anyway?")) !=
             QMessageBox::Yes)
@@ -575,7 +589,8 @@ void MainWindow::applyDeviceStateToModel()
     }
     m_resetSelectionOnNextState = false;
     m_sidebar->updateCounts();
-    m_proxy->refilter();
+    updateFilter(); // the merged collections may have new games
+    updateCollectionColumn();
     scheduleSummary();
     updateActions();
 }
@@ -591,24 +606,67 @@ void MainWindow::startScopedSync(const QSet<QString>& keys)
         runSync(&keys);
 }
 
-void MainWindow::runSync(const QSet<QString>* scope)
+void MainWindow::runSync(const QSet<QString>* scope, const QString& onlyCollection)
 {
     if (!m_library || !m_model->hasDevice() || m_device->isScanning())
         return;
-    const SyncOptions opts = AppSettings::syncOptions();
+    SyncOptions opts = AppSettings::syncOptions();
+    QMap<QString, QStringList> collections;
+    if (!onlyCollection.isEmpty())
+    {
+        collections.insert(onlyCollection, m_model->collections().value(onlyCollection));
+        opts.syncCollections = true;
+    }
+    else if (opts.syncCollections)
+    {
+        collections = m_model->collections();
+    }
     const SyncPlan plan = SyncPlanner::plan(*m_library, m_device->state(), m_device->profile(), m_model->checkedDesktopKeys(),
                                             m_model->deviceOnlyItems(), m_model->checkedDeviceOnlyKeys(), opts, scope);
-    SyncPreviewDialog preview(plan, *m_library, m_device->state(), opts, this);
-    if (scope)
+    SyncPreviewDialog preview(plan, *m_library, m_device->state(), opts, collections.keys(), m_model->editedCollections(), this);
+    if (!onlyCollection.isEmpty())
+        preview.setWindowTitle(QStringLiteral("Sync preview (custom collection “%1” only)").arg(onlyCollection));
+    else if (scope)
         preview.setWindowTitle(QStringLiteral("Sync preview (%1 only)").arg(Format::count(scope->size(), QStringLiteral("game"))));
     if (preview.exec() != QDialog::Accepted)
         return;
-    auto* job = new SyncJob(m_device->currentSerial(), m_library, m_device->profile(), plan, opts);
-    TransferProgressDialog::run(this, job, QStringLiteral("Syncing to %1").arg(m_device->profile().name.isEmpty() ? m_device->currentSerial() : m_device->profile().name));
+    auto* job = new SyncJob(m_device->currentSerial(), m_library, m_device->profile(), plan, opts, collections);
+    const bool ok = TransferProgressDialog::run(this, job, QStringLiteral("Syncing to %1").arg(m_device->profile().name.isEmpty() ? m_device->currentSerial() : m_device->profile().name));
+    reloadDesktopCollections();
+    // The written collections now hold the edits on both sides. After a failure they stay as pending edits, which
+    // are harmless to apply again.
+    if (ok)
+        m_model->clearCollectionEdits(collections.keys());
     // A full sync resets every tick to the new device state; a scoped one keeps
     // the pending changes of the games it did not touch.
     m_resetSelectionOnNextState = scope == nullptr;
     m_device->refreshState();
+}
+
+void MainWindow::reloadDesktopCollections()
+{
+    if (!m_library || m_library->esdeDir.isEmpty())
+        return;
+    const QMap<QString, QStringList> loaded = Collections::loadFolder(m_library->esdeDir + QStringLiteral("/collections"), m_library->romDir);
+    if (loaded == m_library->collections)
+        return;
+    auto lib = std::make_shared<Library>(*m_library);
+    LibraryScanner::setCollections(lib.get(), loaded);
+    m_library = lib;
+    m_model->replaceLibrary(m_library);
+}
+
+void MainWindow::updateCollectionColumn()
+{
+    const QString name = m_model->currentCollection();
+    // Only while a collection is selected in the sidebar (not for systems or All games), and only with a device.
+    m_table->setColumnHidden(GameTableModel::ColCollection, !m_model->hasDevice() || name.isEmpty());
+}
+
+void MainWindow::setInCurrentCollection(const QVector<int>& sourceRows, bool in)
+{
+    if (m_model->hasDevice())
+        m_model->setInCurrentCollection(sourceRows, in);
 }
 
 // ----------------------------------------------------------------------------
@@ -661,8 +719,12 @@ bool MainWindow::eventFilter(QObject* watched, QEvent* event)
 void MainWindow::updateFilter()
 {
     m_proxy->setSystems(m_sidebar->selectedSystems());
+    // The Include column edits the collection selected in the sidebar; with a system or All games selected there is none.
     const QString collection = m_sidebar->selectedCollection();
-    m_proxy->setCollection(collection, (m_library && !collection.isEmpty()) ? toSet(m_library->collections.value(collection)) : QSet<QString>());
+    m_model->setCurrentCollection(collection);
+    // A snapshot: games unticked in the Include column stay in view until the filter changes.
+    m_proxy->setCollection(collection, collection.isEmpty() ? QSet<QString>() : toSet(m_model->collections().value(collection)));
+    updateCollectionColumn();
 }
 
 void MainWindow::scheduleSummary()
@@ -700,6 +762,9 @@ void MainWindow::updateSummary()
         parts << QStringLiteral("<span style='color:#2f7fd8'>~%1 update</span>").arg(s.update);
     if (s.remove)
         parts << QStringLiteral("<span style='color:#d83b3b'>−%1 delete (%2)</span>").arg(s.remove).arg(Format::size(s.removeBytes));
+    const QStringList edited = m_model->editedCollections();
+    if (!edited.isEmpty())
+        parts << QStringLiteral("<span style='color:#2f7fd8'>%1 changed</span>").arg(Format::count(edited.size(), QStringLiteral("collection")));
     if (state.freeBytes >= 0 && s.copyBytes - s.removeBytes > state.freeBytes)
         parts << QStringLiteral("<span style='color:#d83b3b'><b>not enough space</b></span>");
     m_pendingText->setText(parts.join(QStringLiteral(" · ")));
@@ -826,6 +891,12 @@ void MainWindow::updateActions()
 
 void MainWindow::showSidebarMenu(const QPoint& pos)
 {
+    const QString collection = m_sidebar->collectionAt(pos);
+    if (!collection.isEmpty())
+    {
+        showCollectionMenu(collection, pos);
+        return;
+    }
     const QString system = m_sidebar->systemAt(pos);
     if (system.isEmpty())
         return;
@@ -844,6 +915,30 @@ void MainWindow::showSidebarMenu(const QPoint& pos)
     QAction* syncOnly = menu.addAction(style()->standardIcon(QStyle::SP_MediaPlay), text, this, [this, keys]() { startScopedSync(keys); });
     syncOnly->setEnabled(m_syncAction->isEnabled() && !keys.isEmpty());
     syncOnly->setToolTip(QStringLiteral("Copy, update or delete only this system's games according to their ticks; other systems are left as they are"));
+    menu.setToolTipsVisible(true);
+    menu.exec(m_sidebar->viewport()->mapToGlobal(pos));
+}
+
+void MainWindow::showCollectionMenu(const QString& name, const QPoint& pos)
+{
+    // Its games with a pending change (hidden ones included), plus the collection file itself.
+    QSet<QString> keys;
+    for (const QString& key : m_model->collections().value(name))
+    {
+        const int r = m_model->rowForKey(key);
+        if (r >= 0 && m_model->pending(r) != GameTableModel::Pending::None)
+            keys.insert(key);
+    }
+    QString text = QStringLiteral("Sync this collection only");
+    if (m_model->hasDevice())
+        text += keys.isEmpty() ? QStringLiteral(" (only the collection file)")
+                               : QStringLiteral(" (%1 with changes)").arg(Format::count(keys.size(), QStringLiteral("game")));
+    QMenu menu(this);
+    QAction* syncOnly = menu.addAction(style()->standardIcon(QStyle::SP_MediaPlay), text, this,
+                                       [this, keys, name]() { runSync(&keys, name); });
+    syncOnly->setEnabled(m_syncAction->isEnabled());
+    syncOnly->setToolTip(QStringLiteral("Copy, update or delete only this collection's games according to their ticks, and "
+                                        "write the collection to the device and the computer; everything else is left as it is"));
     menu.setToolTipsVisible(true);
     menu.exec(m_sidebar->viewport()->mapToGlobal(pos));
 }
@@ -882,6 +977,18 @@ void MainWindow::showTableMenu(const QPoint& pos)
         syncOnly->setEnabled(m_syncAction->isEnabled() && !keys.isEmpty());
         syncOnly->setToolTip(QStringLiteral("Copy, update or delete only these games according to their ticks; other games are left as they are"));
         menu.addSeparator();
+        const QString collection = m_model->currentCollection();
+        if (m_model->hasDevice() && !collection.isEmpty())
+        {
+            bool anyIn = false, anyOut = false;
+            for (int r : rows)
+                (m_model->isInCollection(r, collection) ? anyIn : anyOut) = true;
+            QAction* add = menu.addAction(QStringLiteral("Add to collection “%1”").arg(collection), this, [this, rows]() { setInCurrentCollection(rows, true); });
+            add->setEnabled(anyOut);
+            QAction* remove = menu.addAction(QStringLiteral("Remove from collection “%1”").arg(collection), this, [this, rows]() { setInCurrentCollection(rows, false); });
+            remove->setEnabled(anyIn);
+            menu.addSeparator();
+        }
     }
     if (const Game* g = m_model->game(row))
     {
@@ -900,7 +1007,7 @@ void MainWindow::showHeaderMenu(const QPoint& pos)
     QMenu menu(this);
     for (int c = 0; c < GameTableModel::ColCount; ++c)
     {
-        if (c == GameTableModel::ColName)
+        if (c == GameTableModel::ColName || c == GameTableModel::ColCollection) // the collection column follows the sidebar
             continue;
         QAction* a = menu.addAction(m_model->headerData(c, Qt::Horizontal, Qt::DisplayRole).toString());
         a->setCheckable(true);

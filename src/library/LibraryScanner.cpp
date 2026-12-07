@@ -229,13 +229,16 @@ std::shared_ptr<Library> scan(const LibraryScanOptions& options, const Progress&
         walk(scanState, scanState.absDir, QString(), false, cancel);
 
         const QString absDir = scanState.absDir;
-        const QVector<RomGrouping::Group> groups =
-            RomGrouping::group(scanState.looseFiles, ignored, [&absDir](const QString& rel) {
+        // Only files ES-DE would show for this system are games (no save states and other emulator files).
+        const QVector<RomGrouping::Group> groups = RomGrouping::group(
+            scanState.looseFiles, ignored,
+            [&absDir](const QString& rel) {
                 QFile f(absDir + QLatin1Char('/') + rel);
                 if (f.size() > 1024 * 1024 || !f.open(QIODevice::ReadOnly))
                     return QByteArray();
                 return f.readAll();
-            });
+            },
+            EsdeSystems::extensions(sysName));
 
         QHash<QString, qint64> sizes;
         for (const auto& f : scanState.looseFiles)
@@ -284,16 +287,7 @@ std::shared_ptr<Library> scan(const LibraryScanOptions& options, const Progress&
     // Custom collections
     if (progress)
         progress(QStringLiteral("Reading collections"), systemDirs.size(), systemDirs.size());
-    lib->collections = Collections::loadFolder(lib->esdeDir + QStringLiteral("/collections"), lib->romDir);
-    for (auto it = lib->collections.begin(); it != lib->collections.end(); ++it)
-    {
-        for (const QString& key : it.value())
-        {
-            const auto gi = lib->gameIndex.constFind(key);
-            if (gi != lib->gameIndex.constEnd())
-                lib->games[gi.value()].collections << it.key();
-        }
-    }
+    setCollections(lib.get(), Collections::loadFolder(lib->esdeDir + QStringLiteral("/collections"), lib->romDir));
     return lib;
 }
 
@@ -310,5 +304,21 @@ bool replaceMedia(Library* library, const QString& gameKey, int mediaIndex, cons
     m.relPath = relPath;
     m.size = size;
     return true;
+}
+
+void setCollections(Library* library, const QMap<QString, QStringList>& collections)
+{
+    library->collections = collections;
+    for (Game& g : library->games)
+        g.collections.clear();
+    for (auto it = collections.constBegin(); it != collections.constEnd(); ++it)
+    {
+        for (const QString& key : it.value())
+        {
+            const auto gi = library->gameIndex.constFind(key);
+            if (gi != library->gameIndex.constEnd())
+                library->games[gi.value()].collections << it.key();
+        }
+    }
 }
 } // namespace LibraryScanner

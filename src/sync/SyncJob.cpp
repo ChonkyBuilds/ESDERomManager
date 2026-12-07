@@ -6,7 +6,10 @@
 #include "util/Format.hpp"
 #include "util/ShellQuote.hpp"
 
+#include <QDir>
+#include <QFile>
 #include <QFileInfo>
+#include <QSaveFile>
 #include <QMap>
 
 namespace
@@ -15,12 +18,13 @@ const QString kEsdePackage = QStringLiteral("org.es_de.frontend");
 }
 
 SyncJob::SyncJob(QString serial, std::shared_ptr<const Library> library, DeviceProfile profile, SyncPlan plan,
-                 SyncOptions options, QObject* parent)
+                 SyncOptions options, QMap<QString, QStringList> collections, QObject* parent)
     : DeviceJob(std::move(serial), parent)
     , m_library(std::move(library))
     , m_profile(std::move(profile))
     , m_plan(std::move(plan))
     , m_options(std::move(options))
+    , m_collections(std::move(collections))
 {
 }
 
@@ -70,10 +74,10 @@ bool SyncJob::run(QString* summary)
         setCurrent(QStringLiteral("Writing gamelists..."));
         syncGamelists();
     }
-    if (m_options.syncCollections)
+    if (m_options.syncCollections && !m_collections.isEmpty())
     {
         setCurrent(QStringLiteral("Writing collections..."));
-        syncCollections();
+        ok &= syncCollections();
     }
     setCurrent(QString());
 
@@ -263,33 +267,40 @@ void SyncJob::syncGamelists()
     info(QStringLiteral("Gamelists updated: %1").arg(written));
 }
 
-void SyncJob::syncCollections()
+bool SyncJob::syncCollections()
 {
-    if (m_library->collections.isEmpty())
-        return;
     AdbSync sync(m_serial);
     QString err;
     if (!sync.open(&err))
     {
         error(QStringLiteral("Cannot write collections: %1").arg(err));
-        return;
+        return false;
     }
     const QString dir = m_profile.esdeDir + QStringLiteral("/collections");
     auto onDevice = [this](const QString& key) { return m_plan.finalRomPaths.contains(key); };
-    auto isDesktop = [this](const QString& key) { return m_library->gameIndex.contains(key); };
+    auto isDesktop = [](const QString&) { return false; }; // every entry is in the merged list already
 
+    bool ok = true;
     QStringList nonEmpty;
     int written = 0;
-    for (auto it = m_library->collections.constBegin(); it != m_library->collections.constEnd(); ++it)
+    int writtenDesktop = 0;
+    for (auto it = m_collections.constBegin(); it != m_collections.constEnd(); ++it)
     {
+        if (isCancelled())
+            return false;
+        bool desktopWritten = false;
+        ok &= writeDesktopCollection(it.key(), it.value(), &desktopWritten);
+        if (desktopWritten)
+            ++writtenDesktop;
+
         const QString remote = dir + QLatin1Char('/') + Collections::fileNameFromName(it.key());
         QByteArray current;
         bool notFound = false;
         if (!sync.isOpen())
             sync.open(&err);
         const bool hadFile = sync.pullData(remote, &current, &err, &notFound);
-        const QStringList deviceKeys = hadFile ? Collections::parse(current, m_profile.romDir) : QStringList();
-        const QStringList keys = MetadataBuilder::buildCollection(it.value(), deviceKeys, onDevice, isDesktop);
+        // The device copy lists only the games that are on it.
+        const QStringList keys = MetadataBuilder::buildCollection(it.value(), {}, onDevice, isDesktop);
         if (!keys.isEmpty())
             nonEmpty << it.key();
         if (!hadFile && keys.isEmpty())
@@ -300,11 +311,12 @@ void SyncJob::syncCollections()
         if (!sync.pushData(data, remote, &err))
         {
             error(QStringLiteral("Failed to write collection %1: %2").arg(it.key(), err));
+            ok = false;
             continue;
         }
         ++written;
     }
-    info(QStringLiteral("Collections updated: %1").arg(written));
+    info(QStringLiteral("Collections updated: %1 on the device, %2 on the computer").arg(written).arg(writtenDesktop));
 
     if (m_options.enableCollections && !nonEmpty.isEmpty())
     {
@@ -325,4 +337,28 @@ void SyncJob::syncCollections()
             }
         }
     }
+    return ok;
+}
+
+bool SyncJob::writeDesktopCollection(const QString& name, const QStringList& keys, bool* written)
+{
+    *written = false;
+    if (m_library->esdeDir.isEmpty())
+        return true;
+    const QString dir = m_library->esdeDir + QStringLiteral("/collections");
+    const QString path = dir + QLatin1Char('/') + Collections::fileNameFromName(name);
+    QFile existing(path);
+    const bool hadFile = existing.open(QIODevice::ReadOnly);
+    // Compared as keys, so that a file with absolute paths is not rewritten just for its spelling.
+    if (hadFile ? Collections::parse(existing.readAll(), m_library->romDir) == keys : keys.isEmpty())
+        return true;
+    existing.close();
+    QSaveFile file(path);
+    if (!QDir().mkpath(dir) || !file.open(QIODevice::WriteOnly) || file.write(Collections::serialize(keys)) < 0 || !file.commit())
+    {
+        error(QStringLiteral("Failed to write collection %1 on the computer: %2").arg(name, file.errorString()));
+        return false;
+    }
+    *written = true;
+    return true;
 }

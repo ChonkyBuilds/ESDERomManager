@@ -1,5 +1,6 @@
 #include "ui/GameTableModel.hpp"
 
+#include "esde/Collections.hpp"
 #include "esde/EsdeSystems.hpp"
 #include "util/Format.hpp"
 
@@ -40,8 +41,24 @@ void GameTableModel::setLibrary(std::shared_ptr<const Library> library)
     m_hasDevice = false;
     m_state = DeviceState();
     rebuildRows();
+    rebuildCollections();
     endResetModel();
     Q_EMIT checkStatesChanged();
+    Q_EMIT collectionsChanged();
+}
+
+void GameTableModel::replaceLibrary(std::shared_ptr<const Library> library)
+{
+    if (!library || !m_library || library->games.size() != m_library->games.size())
+    {
+        setLibrary(std::move(library));
+        return;
+    }
+    m_library = std::move(library);
+    rebuildCollections();
+    if (!m_rows.isEmpty())
+        Q_EMIT dataChanged(index(0, 0), index(m_rows.size() - 1, ColCount - 1));
+    Q_EMIT collectionsChanged();
 }
 
 void GameTableModel::setDeviceState(const DeviceState& state, const QSet<QString>& mediaTypes, const QSet<QString>& ignoredExtensions)
@@ -66,8 +83,10 @@ void GameTableModel::setDeviceState(const DeviceState& state, const QSet<QString
             r.checked = true;
         }
     }
+    rebuildCollections();
     endResetModel();
     Q_EMIT checkStatesChanged();
+    Q_EMIT collectionsChanged();
 }
 
 void GameTableModel::setMediaTypes(const QSet<QString>& mediaTypes)
@@ -92,8 +111,143 @@ void GameTableModel::clearDevice()
     m_hasDevice = false;
     m_deviceOnly.clear();
     rebuildRows();
+    rebuildCollections();
     endResetModel();
     Q_EMIT checkStatesChanged();
+    Q_EMIT collectionsChanged();
+}
+
+void GameTableModel::rebuildCollections()
+{
+    if (!m_library)
+        m_baseCollections.clear();
+    else if (m_hasDevice)
+        m_baseCollections = Collections::mergeAll(m_library->collections, m_state.collections);
+    else
+        m_baseCollections = m_library->collections;
+    m_collections.clear();
+    m_collectionSets.clear();
+    for (auto it = m_baseCollections.constBegin(); it != m_baseCollections.constEnd(); ++it)
+        applyCollectionEdits(it.key());
+    if (!m_collections.contains(m_currentCollection))
+        m_currentCollection.clear();
+}
+
+void GameTableModel::applyCollectionEdits(const QString& name)
+{
+    QStringList keys = m_baseCollections.value(name);
+    const auto edit = m_collectionEdits.constFind(name);
+    if (edit != m_collectionEdits.constEnd())
+    {
+        keys.removeIf([&](const QString& key) { return edit->removed.contains(key); });
+        for (const QString& key : edit->added)
+        {
+            if (!keys.contains(key))
+                keys << key;
+        }
+    }
+    m_collectionSets.insert(name, QSet<QString>(keys.begin(), keys.end()));
+    m_collections.insert(name, std::move(keys));
+}
+
+QStringList GameTableModel::collectionsOf(const QString& key) const
+{
+    QStringList names;
+    for (auto it = m_collectionSets.constBegin(); it != m_collectionSets.constEnd(); ++it)
+    {
+        if (it.value().contains(key))
+            names << it.key();
+    }
+    names.sort(Qt::CaseInsensitive);
+    return names;
+}
+
+bool GameTableModel::isInCollection(int row, const QString& name) const
+{
+    const auto it = m_collectionSets.constFind(name);
+    return it != m_collectionSets.constEnd() && it.value().contains(key(row));
+}
+
+void GameTableModel::setCurrentCollection(const QString& name)
+{
+    if (name == m_currentCollection || (!name.isEmpty() && !m_collections.contains(name)))
+        return;
+    m_currentCollection = name;
+    Q_EMIT headerDataChanged(Qt::Horizontal, ColCollection, ColCollection);
+    if (!m_rows.isEmpty())
+        Q_EMIT dataChanged(index(0, ColCollection), index(m_rows.size() - 1, ColCollection));
+}
+
+void GameTableModel::setInCurrentCollection(const QVector<int>& rows, bool in)
+{
+    const QString name = m_currentCollection;
+    if (name.isEmpty() || rows.isEmpty())
+        return;
+    const QStringList baseList = m_baseCollections.value(name);
+    const QSet<QString> base(baseList.begin(), baseList.end());
+    const QSet<QString> current = m_collectionSets.value(name);
+    CollectionEdit edit = m_collectionEdits.value(name);
+    int minRow = INT_MAX, maxRow = -1;
+    for (int row : rows)
+    {
+        if (row < 0 || row >= m_rows.size())
+            continue;
+        const QString k = key(row);
+        if (current.contains(k) == in)
+            continue;
+        if (in)
+        {
+            edit.removed.remove(k);
+            if (!base.contains(k) && !edit.added.contains(k))
+                edit.added << k;
+        }
+        else
+        {
+            edit.added.removeAll(k);
+            if (base.contains(k))
+                edit.removed.insert(k);
+        }
+        minRow = qMin(minRow, row);
+        maxRow = qMax(maxRow, row);
+    }
+    if (maxRow < 0)
+        return;
+    if (edit.added.isEmpty() && edit.removed.isEmpty())
+        m_collectionEdits.remove(name);
+    else
+        m_collectionEdits.insert(name, edit);
+    applyCollectionEdits(name);
+    Q_EMIT dataChanged(index(minRow, ColCollection), index(maxRow, ColCollection));
+    Q_EMIT collectionsChanged();
+}
+
+QStringList GameTableModel::editedCollections() const
+{
+    QStringList names;
+    for (auto it = m_collectionEdits.constBegin(); it != m_collectionEdits.constEnd(); ++it)
+    {
+        if (m_collections.value(it.key()) != m_baseCollections.value(it.key()))
+            names << it.key();
+    }
+    return names;
+}
+
+void GameTableModel::clearCollectionEdits(const QStringList& names)
+{
+    bool changed = false;
+    for (const QString& name : names)
+    {
+        if (m_collectionEdits.remove(name) > 0 && m_baseCollections.contains(name))
+        {
+            applyCollectionEdits(name);
+            changed = true;
+        }
+    }
+    if (!changed)
+        return;
+    if (!m_rows.isEmpty())
+        Q_EMIT dataChanged(index(0, ColCollection), index(m_rows.size() - 1, ColCollection));
+    Q_EMIT collectionsChanged();
 }
 
 void GameTableModel::rebuildRows()
@@ -248,6 +402,20 @@ QVariant GameTableModel::data(const QModelIndex& index, int role) const
 
     if (role == Qt::CheckStateRole && col == ColName && m_hasDevice)
         return r.checked ? Qt::Checked : Qt::Unchecked;
+    if (col == ColCollection)
+    {
+        if (m_currentCollection.isEmpty())
+            return {};
+        const bool in = isInCollection(index.row(), m_currentCollection);
+        if (role == Qt::CheckStateRole)
+            return in ? Qt::Checked : Qt::Unchecked;
+        if (role == SortRole)
+            return in ? 1 : 0;
+        if (role == Qt::ToolTipRole)
+            return (in ? QStringLiteral("In the custom collection “%1”") : QStringLiteral("Not in the custom collection “%1”"))
+                .arg(m_currentCollection);
+        return {};
+    }
 
     if (role == Qt::ForegroundRole)
     {
@@ -340,9 +508,16 @@ QVariant GameTableModel::data(const QModelIndex& index, int role) const
 
 bool GameTableModel::setData(const QModelIndex& index, const QVariant& value, int role)
 {
-    if (!index.isValid() || role != Qt::CheckStateRole || index.column() != ColName || !m_hasDevice)
+    if (!index.isValid() || role != Qt::CheckStateRole)
         return false;
     const bool checked = value.toInt() == Qt::Checked;
+    if (index.column() == ColCollection && !m_currentCollection.isEmpty())
+    {
+        setInCurrentCollection({index.row()}, checked);
+        return true;
+    }
+    if (index.column() != ColName || !m_hasDevice)
+        return false;
     setChecked({index.row()}, checked);
     return true;
 }
@@ -350,13 +525,18 @@ bool GameTableModel::setData(const QModelIndex& index, const QVariant& value, in
 Qt::ItemFlags GameTableModel::flags(const QModelIndex& index) const
 {
     Qt::ItemFlags f = QAbstractTableModel::flags(index);
-    if (index.column() == ColName && m_hasDevice)
+    if ((index.column() == ColName && m_hasDevice) || (index.column() == ColCollection && !m_currentCollection.isEmpty()))
         f |= Qt::ItemIsUserCheckable;
     return f;
 }
 
 QVariant GameTableModel::headerData(int section, Qt::Orientation orientation, int role) const
 {
+    if (orientation == Qt::Horizontal && role == Qt::ToolTipRole && section == ColCollection)
+        return m_currentCollection.isEmpty() ? QString()
+                                             : QStringLiteral("Tick a game to put it in the custom collection “%1”. The "
+                                                              "collection is saved on the computer and the device when you sync.")
+                                                   .arg(m_currentCollection);
     if (orientation != Qt::Horizontal || role != Qt::DisplayRole)
         return {};
     switch (section)
@@ -381,6 +561,8 @@ QVariant GameTableModel::headerData(int section, Qt::Orientation orientation, in
         return QStringLiteral("Players");
     case ColPath:
         return QStringLiteral("File");
+    case ColCollection:
+        return QStringLiteral("Include");
     default:
         return {};
     }
@@ -414,6 +596,7 @@ void GameTableModel::revertToDevice()
     if (!m_rows.isEmpty())
         Q_EMIT dataChanged(index(0, 0), index(m_rows.size() - 1, ColCount - 1));
     Q_EMIT checkStatesChanged();
+    clearCollectionEdits(m_collectionEdits.keys());
 }
 
 QSet<QString> GameTableModel::checkedDesktopKeys() const
