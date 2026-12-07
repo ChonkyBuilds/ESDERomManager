@@ -92,7 +92,8 @@ To use an existing Qt instead, pass `-DCMAKE_PREFIX_PATH=/path/to/Qt/6.x/<arch>`
 
 On Windows the Qt runtime is deployed next to the exe after each build, so `build/Release/ESDERomManager.exe` runs as
 is. `cmake --install build --config Release --prefix <dir>` produces a self-contained folder: on Windows that is the
-exe with Qt and the MSVC runtime, and on macOS an `.app` bundle.
+exe with Qt and the MSVC runtime, and on macOS an `.app` bundle. `<dir>` must be an absolute path, because Qt's
+deploy step rejects a relative one.
 
 Linux needs the usual Qt build dependencies:
 `sudo apt install libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev libfontconfig1-dev libfreetype-dev`.

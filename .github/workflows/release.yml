@@ -88,14 +88,15 @@ jobs:
 
       - name: Package (Windows zip)
         if: runner.os == 'Windows'
+        # Absolute prefixes: Qt's deploy script rejects a relative qt.conf path.
         run: |
-          cmake --install build --config Release --prefix stage/ESDERomManager
+          cmake --install build --config Release --prefix "${{ github.workspace }}/stage/ESDERomManager"
           Compress-Archive -Path stage/ESDERomManager -DestinationPath ESDERomManager-${{ env.PKG_VERSION }}-${{ matrix.platform }}.zip
 
       - name: Package (macOS dmg)
         if: runner.os == 'macOS'
         run: |
-          cmake --install build --config Release --prefix stage
+          cmake --install build --config Release --prefix "${{ github.workspace }}/stage"
           # macdeployqt rewrites the binaries; re-sign ad hoc so they still launch on Apple Silicon.
           codesign --force --deep --sign - stage/ESDERomManager.app
           ln -s /Applications stage/Applications
