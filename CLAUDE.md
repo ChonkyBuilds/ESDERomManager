@@ -264,6 +264,8 @@ tested. The app target adds the UI. Keep new non-UI logic in `erm_core` with a t
   - macOS: a universal arm64;x86_64 build with a 12.0 deployment target, macdeployqt, an ad-hoc signature and a dmg.
   - Linux: linuxdeploy with the Qt plugin builds an AppImage (`APPIMAGE_EXTRACT_AND_RUN=1`).
   - The result is a draft GitHub release created with softprops/action-gh-release.
+  - `workflow_dispatch` (the **Run workflow** button) builds the same packages as run artifacts, named
+    `test-<branch>-<sha7>` through `PKG_VERSION`. The `release` job runs only for a pushed `v*` tag.
 - **CMake details that matter:**
   - `CMAKE_INSTALL_BINDIR "."` on Windows must be set before the first `find_package(Qt6)`.
   - The version comes from `git describe`, and `APP_VERSION_NUMERIC` is used for the macOS bundle.

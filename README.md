@@ -105,6 +105,9 @@ Linux needs the usual Qt build dependencies:
   - `ESDERomManager-<tag>-windows-x64.zip`
   - `ESDERomManager-<tag>-macos-universal.dmg` (Apple Silicon and Intel)
   - `ESDERomManager-<tag>-linux-x86_64.AppImage`
+- To test the release build without tagging, open **Actions › Build and Release › Run workflow** and pick a branch.
+  It builds the same three packages (named `ESDERomManager-test-<branch>-<commit>-...`) and attaches them to the run
+  as artifacts for 14 days, without creating a release.
 
 ```sh
 git tag v1.0.0

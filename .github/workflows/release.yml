@@ -4,6 +4,9 @@ on:
   push:
     tags:
       - 'v*'
+  # "Run workflow" button on the Actions tab: builds and packages without creating a release, to test a build
+  # before tagging a version. The packages are attached to the run as artifacts.
+  workflow_dispatch:
 
 env:
   QT_VERSION: 6.9.1
@@ -27,6 +30,16 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 0 # tags for `git describe`
+
+      # The tag name for releases; "test-<branch>-<commit>" for manual runs.
+      - name: Set package version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            echo "PKG_VERSION=$GITHUB_REF_NAME" >> "$GITHUB_ENV"
+          else
+            echo "PKG_VERSION=test-${GITHUB_REF_NAME//\//-}-${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+          fi
 
       - name: Cache Qt
         uses: actions/cache@v4
@@ -77,7 +90,7 @@ jobs:
         if: runner.os == 'Windows'
         run: |
           cmake --install build --config Release --prefix stage/ESDERomManager
-          Compress-Archive -Path stage/ESDERomManager -DestinationPath ESDERomManager-${{ github.ref_name }}-${{ matrix.platform }}.zip
+          Compress-Archive -Path stage/ESDERomManager -DestinationPath ESDERomManager-${{ env.PKG_VERSION }}-${{ matrix.platform }}.zip
 
       - name: Package (macOS dmg)
         if: runner.os == 'macOS'
@@ -87,7 +100,7 @@ jobs:
           codesign --force --deep --sign - stage/ESDERomManager.app
           ln -s /Applications stage/Applications
           hdiutil create -volname "ESDE ROM Manager" -srcfolder stage -ov -format UDZO \
-            ESDERomManager-${{ github.ref_name }}-${{ matrix.platform }}.dmg
+            ESDERomManager-${{ env.PKG_VERSION }}-${{ matrix.platform }}.dmg
 
       - name: Package (Linux AppImage)
         if: runner.os == 'Linux'
@@ -100,7 +113,7 @@ jobs:
           export QMAKE="$QT_PREFIX/bin/qmake"
           export LD_LIBRARY_PATH="$QT_PREFIX/lib:$LD_LIBRARY_PATH"
           export APPIMAGE_EXTRACT_AND_RUN=1 # no FUSE needed on the runner
-          export OUTPUT="ESDERomManager-${{ github.ref_name }}-${{ matrix.platform }}.AppImage"
+          export OUTPUT="ESDERomManager-${{ env.PKG_VERSION }}-${{ matrix.platform }}.AppImage"
           ./linuxdeploy-x86_64.AppImage --appdir AppDir --plugin qt --output appimage \
             --desktop-file AppDir/usr/share/applications/esderommanager.desktop \
             --icon-file AppDir/usr/share/icons/hicolor/256x256/apps/esderommanager.png
@@ -114,9 +127,12 @@ jobs:
             ESDERomManager-*.dmg
             ESDERomManager-*.AppImage
           if-no-files-found: error
+          retention-days: ${{ github.event_name == 'push' && 90 || 14 }} # test builds expire sooner
 
   release:
     needs: build
+    # Only a pushed version tag makes a release; manual runs stop after the packages.
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
