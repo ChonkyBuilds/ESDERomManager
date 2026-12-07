@@ -14,6 +14,12 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_SOURCE_DIR}/cmake")
 
 option(ERM_BUILD_TESTS "Build unit tests" ON)
 set(ERM_QT_VERSION "6.9.1" CACHE STRING "Qt version downloaded with aqt when no Qt 6 is found")
+# A bare "6" would make aqt pick the newest Qt, which its mirrors may not have yet. PowerShell turns an unquoted
+# -DERM_QT_VERSION=6.9.1 into "6" by splitting the argument at the dot.
+if(NOT ERM_QT_VERSION MATCHES "^6\\.[0-9]+\\.[0-9]+$")
+    message(FATAL_ERROR "ERM_QT_VERSION must be a full Qt 6 version such as 6.9.1, not '${ERM_QT_VERSION}'. "
+                        "In PowerShell, quote the argument: \"-DERM_QT_VERSION=6.9.1\".")
+endif()
 
 # --- Qt ---------------------------------------------------------------------
 # Use an existing Qt 6 (Qt6_DIR / CMAKE_PREFIX_PATH, e.g. set by CI), otherwise

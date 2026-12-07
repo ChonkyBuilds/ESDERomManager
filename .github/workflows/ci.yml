@@ -47,11 +47,11 @@ jobs:
 
       - name: Configure CMake (Windows)
         if: runner.os == 'Windows'
-        run: cmake -S . -B build -A x64 -DERM_QT_VERSION=${{ env.QT_VERSION }}
+        run: cmake -S . -B build -A x64 "-DERM_QT_VERSION=${{ env.QT_VERSION }}"
 
       - name: Configure CMake (Linux/macOS)
         if: runner.os != 'Windows'
-        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DERM_QT_VERSION=${{ env.QT_VERSION }}
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release "-DERM_QT_VERSION=${{ env.QT_VERSION }}"
 
       - name: Build Project
         run: cmake --build build --config Release --parallel

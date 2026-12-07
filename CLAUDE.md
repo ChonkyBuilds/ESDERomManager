@@ -266,6 +266,8 @@ tested. The app target adds the UI. Keep new non-UI logic in `erm_core` with a t
   - The result is a draft GitHub release created with softprops/action-gh-release.
   - `workflow_dispatch` (the **Run workflow** button) builds the same packages as run artifacts, named
     `test-<branch>-<sha7>` through `PKG_VERSION`. The `release` job runs only for a pushed `v*` tag.
+- **Quote `-D` arguments that contain dots** in workflow `run:` lines (`"-DERM_QT_VERSION=..."`). Windows steps run
+  in PowerShell, which splits an unquoted `-DX=6.9.1` into `-DX=6` and `.9.1`.
 - **CMake details that matter:**
   - `CMAKE_INSTALL_BINDIR "."` on Windows must be set before the first `find_package(Qt6)`.
   - The version comes from `git describe`, and `APP_VERSION_NUMERIC` is used for the macOS bundle.
