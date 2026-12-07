@@ -1,12 +1,16 @@
 #include "sync/TransferJob.hpp"
 
 #include "adb/AdbClient.hpp"
+#include "adb/AdbParsers.hpp"
 #include "util/Format.hpp"
 #include "util/ShellQuote.hpp"
 
 #include <QDir>
 #include <QDirIterator>
 #include <QFileInfo>
+#include <QRandomGenerator>
+#include <QThread>
+#include <QtConcurrent>
 
 namespace
 {
@@ -21,7 +25,37 @@ QString joinRemote(const QString& dir, const QString& name)
 {
     return dir.endsWith(QLatin1Char('/')) ? dir + name : dir + QLatin1Char('/') + name;
 }
+
+bool isUnderRemote(const QString& path, const QString& dir)
+{
+    return path == dir || path.startsWith(dir.endsWith(QLatin1Char('/')) ? dir : dir + QLatin1Char('/'));
+}
+
+qint64 duBytes(const QString& serial, const QStringList& paths)
+{
+    qint64 total = 0;
+    for (const QString& cmd : Shell::batchCommands(QStringLiteral("du -sk --"), paths))
+        total += AdbParsers::parseDuTotal(AdbClient::shell(serial, cmd + QStringLiteral(" 2>/dev/null"), 120000).out());
+    return total;
+}
 } // namespace
+
+QString TransferJob::checkOnDevice(const QStringList& sources, const QString& destDir)
+{
+    for (const QString& src : sources)
+    {
+        for (const char* system : {"/proc", "/sys", "/dev"})
+        {
+            if (isUnderRemote(src, QLatin1String(system)))
+                return QStringLiteral("%1 is a system folder and can't be copied or moved.").arg(src);
+        }
+        if (src == QLatin1String("/"))
+            return QStringLiteral("The root folder can't be copied or moved.");
+        if (isUnderRemote(destDir, src))
+            return QStringLiteral("%1 can't be put inside itself.").arg(src.section(QLatin1Char('/'), -1));
+    }
+    return {};
+}
 
 TransferJob::TransferJob(QString serial, Direction direction, QStringList sources, QString destination, QObject* parent)
     : DeviceJob(std::move(serial), parent)
@@ -33,7 +67,17 @@ TransferJob::TransferJob(QString serial, Direction direction, QStringList source
 
 bool TransferJob::run(QString* summary)
 {
-    return m_direction == Upload ? upload(summary) : download(summary);
+    switch (m_direction)
+    {
+    case Upload:
+        return upload(summary);
+    case Download:
+        return download(summary);
+    case CopyOnDevice:
+    case MoveOnDevice:
+        break;
+    }
+    return onDevice(summary, m_direction == MoveOnDevice);
 }
 
 bool TransferJob::upload(QString* summary)
@@ -209,4 +253,116 @@ bool TransferJob::download(QString* summary)
     *summary = failures ? QStringLiteral("Downloaded %1 of %2 files").arg(items.size() - failures).arg(items.size())
                         : QStringLiteral("Downloaded %1 (%2)").arg(Format::count(items.size(), QStringLiteral("file"))).arg(Format::size(total));
     return failures == 0;
+}
+
+bool TransferJob::onDevice(QString* summary, bool move)
+{
+    const QString verb = move ? QStringLiteral("Move") : QStringLiteral("Copy");
+    const QString check = checkOnDevice(m_sources, m_destination);
+    if (!check.isEmpty())
+    {
+        error(check);
+        *summary = QStringLiteral("%1 failed").arg(verb);
+        return false;
+    }
+
+    // Existing names are never overwritten or merged into.
+    AdbSync sync(m_serial);
+    QString err;
+    QStringList sources, targets;
+    for (const QString& src : m_sources)
+    {
+        const QString target = joinRemote(m_destination, src.section(QLatin1Char('/'), -1));
+        RemoteEntry entry;
+        bool notFound = false;
+        if (sync.stat(target, &entry, &err, &notFound))
+        {
+            warn(QStringLiteral("%1 already exists in %2; skipped.").arg(target.section(QLatin1Char('/'), -1), m_destination));
+            continue;
+        }
+        if (!notFound)
+        {
+            error(QStringLiteral("%1: %2").arg(target, err));
+            continue;
+        }
+        sources << src;
+        targets << target;
+    }
+    if (sources.isEmpty())
+    {
+        *summary = QStringLiteral("Nothing to %1").arg(verb.toLower());
+        return false;
+    }
+
+    setCurrent(QStringLiteral("Measuring..."));
+    const qint64 total = duBytes(m_serial, sources);
+    setTotals(total, 0);
+    info(QStringLiteral("%1 %2 (%3) to %4").arg(move ? QStringLiteral("Moving") : QStringLiteral("Copying"),
+                                               Format::count(sources.size(), QStringLiteral("item")), Format::size(total), m_destination));
+
+    // The copy runs in the background on the device and its pid goes to a file, so Cancel can stop it. Progress is
+    // the size of the targets so far, which also shows that the copy is still going.
+    const QString pidFile = QStringLiteral("/data/local/tmp/esderommanager-%1.pid").arg(QRandomGenerator::global()->generate(), 8, 16, QLatin1Char('0'));
+    const QString tool = move ? QStringLiteral("mv") : QStringLiteral("cp -R");
+    qint64 reported = 0;
+    bool ok = true;
+    bool cancelled = false;
+    for (const QString& batch : Shell::batchCommands(QString(), sources))
+    {
+        // With a single source and a missing destination, cp and mv would create the destination as a renamed copy.
+        const QString cmd = QStringLiteral("[ -d %3 ] || { echo 'The destination folder no longer exists.' >&2; exit 1; }; "
+                                           "%1 --%2 %3 & echo $! > %4; wait $!; r=$?; rm -f %4; exit $r")
+                                .arg(tool, batch, Shell::quote(m_destination), Shell::quote(pidFile));
+        const QString serial = m_serial;
+        // The idle timeout must outlast the copy: cp prints nothing until it is done.
+        QFuture<ShellResult> future = QtConcurrent::run([serial, cmd]() { return AdbClient::shell(serial, cmd, 24 * 3600 * 1000); });
+        int ticks = 0;
+        while (!future.isFinished())
+        {
+            QThread::msleep(100);
+            if (isCancelled() && !cancelled)
+            {
+                cancelled = true;
+                setCurrent(QStringLiteral("Cancelling..."));
+                AdbClient::shell(m_serial, QStringLiteral("kill $(cat %1) 2>/dev/null").arg(Shell::quote(pidFile)), 15000);
+            }
+            if (!cancelled && ++ticks % 10 == 0)
+            {
+                const qint64 done = qMin(duBytes(m_serial, targets), total);
+                addBytes(done - reported);
+                reported = done;
+                setCurrent(m_destination);
+            }
+        }
+        const ShellResult r = future.result();
+        if (cancelled)
+            break;
+        if (!r.success())
+        {
+            error(r.ok ? r.err().trimmed() : QStringLiteral("Lost the connection to the device: %1. The %2 may be incomplete.").arg(r.error, verb.toLower()));
+            ok = false;
+        }
+    }
+
+    if (cancelled)
+    {
+        if (move)
+        {
+            // A move between storages copies each file before deleting its source, so nothing is lost; the items
+            // can't be put back automatically, though.
+            warn(QStringLiteral("Some items may have been moved already; the rest are still in their folder."));
+        }
+        else
+        {
+            for (const QString& cmd : Shell::batchCommands(QStringLiteral("rm -rf --"), targets))
+                AdbClient::shell(m_serial, cmd, 300000);
+            info(QStringLiteral("Removed the partly copied items."));
+        }
+        *summary = QStringLiteral("Cancelled");
+        return false;
+    }
+    addBytes(total - reported);
+    *summary = QStringLiteral("%1 %2 (%3)").arg(move ? QStringLiteral("Moved") : QStringLiteral("Copied"),
+                                                Format::count(sources.size(), QStringLiteral("item")), Format::size(total));
+    return ok;
 }

@@ -97,6 +97,20 @@ QHash<QString, qint64> parseSizeListing(const QByteArray& text)
     return result;
 }
 
+qint64 parseDuTotal(const QString& text)
+{
+    // 1234<TAB>/storage/emulated/0/ROMs/snes
+    qint64 kb = 0;
+    for (const QString& line : text.split(QLatin1Char('\n'), Qt::SkipEmptyParts))
+    {
+        bool ok = false;
+        const qint64 v = line.section(QLatin1Char('\t'), 0, 0).trimmed().toLongLong(&ok);
+        if (ok)
+            kb += v;
+    }
+    return kb * 1024;
+}
+
 bool parseDf(const QString& text, qint64* availableBytes, qint64* totalBytes)
 {
     // Filesystem 1K-blocks Used Available Use% Mounted on

@@ -1,5 +1,6 @@
 #include "adb/AdbParsers.hpp"
 #include "sync/ApkInstaller.hpp"
+#include "sync/TransferJob.hpp"
 #include "util/ShellQuote.hpp"
 
 #include <QtTest>
@@ -46,6 +47,28 @@ private Q_SLOTS:
         QCOMPARE(m.size(), 3);
         QCOMPARE(m.value(QStringLiteral("snes/Super Mario World.zip")), qint64(1048576));
         QCOMPARE(m.value(QStringLiteral("psx/Game Dir/Track 1.bin")), qint64(12));
+    }
+
+    void du()
+    {
+        QCOMPARE(AdbParsers::parseDuTotal(QStringLiteral("12\t/sdcard/ROMs/snes\n3\t/sdcard/ROMs/My Game.zip\n")), qint64(15) * 1024);
+        QCOMPARE(AdbParsers::parseDuTotal(QStringLiteral("du: /sdcard/x: No such file or directory\n")), qint64(0));
+        QCOMPARE(AdbParsers::parseDuTotal(QString()), qint64(0));
+    }
+
+    void checkOnDevice()
+    {
+        const QString roms = QStringLiteral("/sdcard/ROMs");
+        QVERIFY(TransferJob::checkOnDevice({roms + QStringLiteral("/snes")}, QStringLiteral("/sdcard/Backup")).isEmpty());
+        QVERIFY(TransferJob::checkOnDevice({roms + QStringLiteral("/snes")}, QStringLiteral("/sdcard/ROMs/snes2")).isEmpty());
+        // Into itself, or into one of its own folders.
+        QVERIFY(!TransferJob::checkOnDevice({roms}, roms).isEmpty());
+        QVERIFY(!TransferJob::checkOnDevice({roms}, roms + QStringLiteral("/snes")).isEmpty());
+        // System folders whose files can block when read, and the root.
+        QVERIFY(!TransferJob::checkOnDevice({QStringLiteral("/proc/self")}, QStringLiteral("/sdcard")).isEmpty());
+        QVERIFY(!TransferJob::checkOnDevice({QStringLiteral("/sys")}, QStringLiteral("/sdcard")).isEmpty());
+        QVERIFY(!TransferJob::checkOnDevice({QStringLiteral("/")}, QStringLiteral("/sdcard")).isEmpty());
+        QVERIFY(TransferJob::checkOnDevice({QStringLiteral("/devices")}, QStringLiteral("/sdcard")).isEmpty()); // not /dev
     }
 
     void df()

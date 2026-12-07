@@ -17,6 +17,9 @@ QVector<MdnsService> parseMdnsServices(const QString& text);
 // Returns relative path ("sub/file.zip", without "./") -> size.
 QHash<QString, qint64> parseSizeListing(const QByteArray& text);
 
+// Output of `du -sk <path>...`: the sum of the sizes, in bytes. Lines that don't start with a number are skipped.
+qint64 parseDuTotal(const QString& text);
+
 // Output of `df -k <path>`: available / total bytes. Returns false on parse error.
 bool parseDf(const QString& text, qint64* availableBytes, qint64* totalBytes);
 

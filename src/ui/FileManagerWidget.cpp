@@ -10,6 +10,8 @@
 
 #include <QAction>
 #include <QApplication>
+#include <QClipboard>
+#include <QDrag>
 #include <QDateTime>
 #include <QDragEnterEvent>
 #include <QDropEvent>
@@ -86,6 +88,60 @@ QStandardItem* placeholder(const QString& text)
     return item;
 }
 
+// Device paths dragged or copied in the file manager: the serial on the first line, then one path per line.
+const QString kDevicePathsMime = QStringLiteral("application/x-esderommanager-device-paths");
+
+QMimeData* devicePathsMime(const QString& serial, const QStringList& paths)
+{
+    auto* data = new QMimeData;
+    data->setData(kDevicePathsMime, (QStringList{serial} + paths).join(QLatin1Char('\n')).toUtf8());
+    return data;
+}
+
+// The paths, if they come from this device.
+QStringList devicePaths(const QMimeData* data, const QString& serial)
+{
+    if (!data || serial.isEmpty() || !data->hasFormat(kDevicePathsMime))
+        return {};
+    QStringList lines = QString::fromUtf8(data->data(kDevicePathsMime)).split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    if (lines.isEmpty() || lines.takeFirst() != serial)
+        return {};
+    return lines;
+}
+
+QStringList localFiles(const QMimeData* data)
+{
+    QStringList files;
+    if (data && data->hasUrls())
+    {
+        for (const QUrl& url : data->urls())
+        {
+            if (url.isLocalFile())
+                files << url.toLocalFile();
+        }
+    }
+    return files;
+}
+
+// Drags start from our own data instead of the model's, so that the view never removes the rows after a move.
+class DeviceTreeView : public QTreeView
+{
+public:
+    using QTreeView::QTreeView;
+    std::function<QMimeData*()> dragData;
+
+protected:
+    void startDrag(Qt::DropActions) override
+    {
+        QMimeData* mime = dragData ? dragData() : nullptr;
+        if (!mime)
+            return;
+        auto* drag = new QDrag(this);
+        drag->setMimeData(mime);
+        drag->exec(Qt::MoveAction | Qt::CopyAction, Qt::MoveAction);
+    }
+};
+
 struct Listing
 {
     bool ok = false;
@@ -148,9 +204,17 @@ FileManagerWidget::FileManagerWidget(DeviceController* controller, QWidget* pare
     m_renameAction->setShortcut(Qt::Key_F2);
     m_deleteAction = actions->addAction(st->standardIcon(QStyle::SP_TrashIcon), QStringLiteral("Delete"), this, &FileManagerWidget::deleteSelected);
     m_deleteAction->setShortcut(QKeySequence::Delete);
-    for (QAction* a : {m_refreshAction, m_renameAction, m_deleteAction})
+    m_copyAction = new QAction(QStringLiteral("Copy"), this);
+    m_copyAction->setShortcut(QKeySequence::Copy);
+    connect(m_copyAction, &QAction::triggered, this, &FileManagerWidget::copySelected);
+    m_pasteAction = new QAction(QStringLiteral("Paste"), this);
+    m_pasteAction->setShortcut(QKeySequence::Paste);
+    m_pasteAction->setToolTip(QStringLiteral("Paste items copied here, or files copied on the computer"));
+    connect(m_pasteAction, &QAction::triggered, this, &FileManagerWidget::paste);
+    // The path field keeps its own copy and paste: line edits claim those keys first.
+    for (QAction* a : {m_refreshAction, m_renameAction, m_deleteAction, m_copyAction, m_pasteAction})
         a->setShortcutContext(Qt::WidgetWithChildrenShortcut);
-    addActions({m_refreshAction, m_renameAction, m_deleteAction});
+    addActions({m_refreshAction, m_renameAction, m_deleteAction, m_copyAction, m_pasteAction});
 
     layout->addWidget(toolbar);
     layout->addWidget(actions);
@@ -160,7 +224,12 @@ FileManagerWidget::FileManagerWidget(DeviceController* controller, QWidget* pare
     m_proxy = new QSortFilterProxyModel(this);
     m_proxy->setSourceModel(m_model);
     m_proxy->setSortRole(SortKeyRole);
-    m_view = new QTreeView(this);
+    auto* view = new DeviceTreeView(this);
+    view->dragData = [this]() {
+        const QStringList paths = selectedRemotePaths();
+        return paths.isEmpty() ? nullptr : devicePathsMime(m_serial, paths);
+    };
+    m_view = view;
     m_view->setModel(m_proxy);
     m_view->setUniformRowHeights(true);
     m_view->setSortingEnabled(true);
@@ -187,6 +256,7 @@ FileManagerWidget::FileManagerWidget(DeviceController* controller, QWidget* pare
         menu.exec(header->mapToGlobal(pos));
     });
     m_view->setContextMenuPolicy(Qt::CustomContextMenu);
+    m_view->setDragEnabled(true);
     m_view->setAcceptDrops(true);
     m_view->viewport()->setAcceptDrops(true);
     m_view->setDropIndicatorShown(true);
@@ -553,6 +623,8 @@ void FileManagerWidget::updateActions()
     m_downloadAction->setEnabled(device && selected > 0);
     m_renameAction->setEnabled(device && selected == 1);
     m_deleteAction->setEnabled(device && selected > 0);
+    m_copyAction->setEnabled(device && selected > 0);
+    m_pasteAction->setEnabled(device);
     if (device)
     {
         const QString tip = QStringLiteral("Into %1").arg(targetDir());
@@ -578,6 +650,8 @@ void FileManagerWidget::showContextMenu(const QPoint& pos)
         }
     }
     menu.addAction(m_downloadAction);
+    menu.addAction(m_copyAction);
+    menu.addAction(m_pasteAction);
     menu.addAction(m_renameAction);
     menu.addAction(m_deleteAction);
     menu.addSeparator();
@@ -696,10 +770,14 @@ void FileManagerWidget::deleteSelected()
     if (!errors.trimmed().isEmpty())
         QMessageBox::warning(this, QStringLiteral("Delete"), errors.trimmed());
 
-    // List again only the folders that held deleted items, outermost first.
     QStringList dirs;
     for (const QString& p : paths)
         dirs << parentPath(p);
+    reloadDirs(dirs);
+}
+
+void FileManagerWidget::reloadDirs(QStringList dirs)
+{
     dirs.removeDuplicates();
     std::sort(dirs.begin(), dirs.end());
     QStringList outer;
@@ -710,6 +788,101 @@ void FileManagerWidget::deleteSelected()
     }
     for (const QString& d : outer)
         reloadDir(d);
+}
+
+void FileManagerWidget::copySelected()
+{
+    const QStringList paths = selectedRemotePaths();
+    if (paths.isEmpty())
+        return;
+    QMimeData* mime = devicePathsMime(m_serial, paths);
+    mime->setText(paths.join(QLatin1Char('\n'))); // pasting into a text editor gives the paths
+    QApplication::clipboard()->setMimeData(mime);
+    m_status->setText(QStringLiteral("Copied %1. Select a folder and press Ctrl+V to paste.").arg(Format::count(paths.size(), QStringLiteral("item"))));
+}
+
+void FileManagerWidget::paste()
+{
+    if (m_serial.isEmpty() || m_path.isEmpty())
+        return;
+    const QMimeData* mime = QApplication::clipboard()->mimeData();
+    const QString dest = targetDir();
+    const QStringList paths = devicePaths(mime, m_serial);
+    if (!paths.isEmpty())
+    {
+        transferOnDevice(paths, dest, false);
+        return;
+    }
+    const QStringList files = localFiles(mime);
+    if (!files.isEmpty())
+        upload(files, dest);
+}
+
+void FileManagerWidget::transferOnDevice(const QStringList& paths, const QString& destDir, bool move)
+{
+    QStringList sources;
+    QStringList sourceDirs;
+    for (const QString& p : paths)
+    {
+        if (parentPath(p) != destDir)
+        {
+            sources << p;
+            sourceDirs << parentPath(p);
+        }
+    }
+    if (sources.isEmpty())
+    {
+        m_status->setText(QStringLiteral("Already in %1.").arg(destDir));
+        return;
+    }
+    const QString problem = TransferJob::checkOnDevice(sources, destDir);
+    if (!problem.isEmpty())
+    {
+        QMessageBox::warning(this, move ? QStringLiteral("Move") : QStringLiteral("Copy"), problem);
+        return;
+    }
+    auto* job = new TransferJob(m_serial, move ? TransferJob::MoveOnDevice : TransferJob::CopyOnDevice, sources, destDir);
+    TransferProgressDialog::run(this, job, QStringLiteral("%1 to %2").arg(move ? QStringLiteral("Moving") : QStringLiteral("Copying"), destDir), true);
+    if (move)
+        reloadDirs(sourceDirs);
+    revealDir(destDir);
+}
+
+QString FileManagerWidget::dropTargetDir(const QPoint& pos) const
+{
+    QString target = m_path;
+    if (const QStandardItem* item = itemAt(m_view->indexAt(pos)))
+    {
+        if (item->data(PathRole).toString().isEmpty() && item->parent())
+            item = item->parent(); // the "Loading..." row of a folder
+        const QString path = item->data(PathRole).toString();
+        if (!path.isEmpty())
+            target = item->data(IsDirRole).toBool() ? path : parentPath(path);
+    }
+    return target;
+}
+
+void FileManagerWidget::setDropHighlight(const QString& dir)
+{
+    if (dir == m_dropHighlight)
+        return;
+    auto paintRow = [this](const QString& path, const QVariant& brush) {
+        QStandardItem* item = path.isEmpty() ? nullptr : itemForPath(path);
+        if (!item || item == m_model->invisibleRootItem())
+            return;
+        QStandardItem* parent = item->parent();
+        for (int col = 0; col < m_model->columnCount(); ++col)
+        {
+            QStandardItem* cell = parent ? parent->child(item->row(), col) : m_model->item(item->row(), col);
+            if (cell)
+                cell->setData(brush, Qt::BackgroundRole);
+        }
+    };
+    paintRow(m_dropHighlight, QVariant());
+    QColor color = palette().color(QPalette::Highlight);
+    color.setAlpha(80);
+    paintRow(dir, QBrush(color));
+    m_dropHighlight = dir;
 }
 
 void FileManagerWidget::fitColumns()
@@ -739,41 +912,65 @@ bool FileManagerWidget::eventFilter(QObject* watched, QEvent* event)
     case QEvent::DragEnter:
     case QEvent::DragMove:
     {
-        auto* e = static_cast<QDropEvent*>(event);
-        if (!m_serial.isEmpty() && !m_path.isEmpty() && e->mimeData()->hasUrls())
+        auto* e = static_cast<QDragMoveEvent*>(event);
+        Qt::DropAction action = Qt::IgnoreAction;
+        bool usable = false;
+        const QString target = dropTargetDir(e->position().toPoint());
+        if (!m_serial.isEmpty() && !m_path.isEmpty())
         {
-            e->setDropAction(Qt::CopyAction);
-            e->accept();
+            const QStringList paths = devicePaths(e->mimeData(), m_serial);
+            if (!paths.isEmpty())
+            {
+                // Moving within the device; Shift copies. Nothing to do when everything already is in the target.
+                usable = true;
+                const bool elsewhere = std::any_of(paths.begin(), paths.end(), [&target](const QString& p) { return parentPath(p) != target; });
+                if (elsewhere && TransferJob::checkOnDevice(paths, target).isEmpty())
+                    action = (e->modifiers() & Qt::ShiftModifier) ? Qt::CopyAction : Qt::MoveAction;
+            }
+            else if (!localFiles(e->mimeData()).isEmpty())
+            {
+                usable = true;
+                action = Qt::CopyAction;
+            }
         }
-        else
+        if (action == Qt::IgnoreAction)
         {
-            e->ignore();
+            setDropHighlight({});
+            // A drag from this view enters over the dragged items, where it can't be dropped. Refusing the enter
+            // event would refuse the whole drag, so accept it and let the move events refuse single positions.
+            if (event->type() == QEvent::DragEnter && usable)
+                e->accept();
+            else
+                e->ignore();
+            return true;
         }
+        setDropHighlight(target);
+        e->setDropAction(action);
+        e->accept();
         return true;
     }
+    case QEvent::DragLeave:
+        setDropHighlight({});
+        return QWidget::eventFilter(watched, event);
     case QEvent::Drop:
     {
         auto* e = static_cast<QDropEvent*>(event);
-        QStringList files;
-        for (const QUrl& url : e->mimeData()->urls())
+        setDropHighlight({});
+        const QString target = dropTargetDir(e->position().toPoint());
+        // Deferred, so the drag source (Explorer, Finder or this view) is not blocked by our modal dialog.
+        const QStringList paths = devicePaths(e->mimeData(), m_serial);
+        if (!paths.isEmpty())
         {
-            if (url.isLocalFile())
-                files << url.toLocalFile();
+            const bool move = !(e->modifiers() & Qt::ShiftModifier);
+            e->setDropAction(move ? Qt::MoveAction : Qt::CopyAction);
+            e->accept();
+            QMetaObject::invokeMethod(this, [this, paths, target, move]() { transferOnDevice(paths, target, move); }, Qt::QueuedConnection);
+            return true;
         }
+        const QStringList files = localFiles(e->mimeData());
         if (files.isEmpty())
             return true;
-        // Dropped onto a folder: upload into it; onto a file: into the file's folder.
-        QString target = m_path;
-        if (const QStandardItem* item = itemAt(m_view->indexAt(e->position().toPoint())))
-        {
-            if (item->data(PathRole).toString().isEmpty() && item->parent())
-                item = item->parent(); // the "Loading..." row of a folder
-            const QString path = item->data(PathRole).toString();
-            if (!path.isEmpty())
-                target = item->data(IsDirRole).toBool() ? path : parentPath(path);
-        }
         e->acceptProposedAction();
-        // Defer so the drag source (Explorer/Finder) is not blocked by our modal dialog.
         QMetaObject::invokeMethod(this, [this, files, target]() { upload(files, target); }, Qt::QueuedConnection);
         return true;
     }

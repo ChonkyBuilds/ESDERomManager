@@ -47,8 +47,9 @@ ESDE ROM Manager runs on Windows, Linux and macOS. It is free software under the
   side, and choose which one to keep on both.
 - **Device manager.** Pair and connect over wireless debugging, with devices on your network found automatically.
   USB devices work too.
-- **Device file manager.** Browse the handheld's storage, upload files and folders (drag and drop works), download
-  them, and create, rename and delete folders and files.
+- **Device file manager.** Browse the handheld's storage, upload files and folders (drag and drop or copy and paste
+  from your computer), download them, move and copy them on the handheld, and create, rename and delete folders and
+  files.
 - **App installer.** Install `.apk`, `.apks`, `.xapk` and `.apkm` files on the handheld, including OBB data, and
   uninstall apps.
 
@@ -212,9 +213,15 @@ side copies that file over the other one. Videos and manuals open in your defaul
 
 ### Device files and apps
 
-- The **Device files** tab browses the handheld's storage. Drop files or folders on it to upload them, or use
-  **Upload files...**, **Upload folder...** and **Download...**. **Places** jumps to the internal storage, the SD
-  card, or the device's ROM, ES-DE and media folders.
+- The **Device files** tab browses the handheld's storage. **Places** jumps to the internal storage, the SD card,
+  or the device's ROM, ES-DE and media folders.
+  - **Upload:** drop files or folders from your computer onto it, or copy them in Explorer or Finder and press
+    **Ctrl+V** (**Cmd+V** on a Mac). **Upload files...** and **Upload folder...** work too. While you drag, the folder
+    the files will go into is highlighted.
+  - **Download:** select items and click **Download...**.
+  - **Move and copy on the handheld:** drag items onto another folder to move them, or hold **Shift** to copy them.
+    **Ctrl+C** and **Ctrl+V** copy as well. Items that already exist in the target folder are skipped, never
+    overwritten. Large copies show their progress and can be cancelled; a cancelled copy is removed again.
 - The **Apps** tab installs `.apk`, `.apks`, `.xapk` and `.apkm` files (emulators, for example) and uninstalls
   apps. Bundles get only the parts that match the device, and OBB game data goes to `Android/obb`.
 

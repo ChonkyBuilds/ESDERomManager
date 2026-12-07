@@ -230,7 +230,17 @@ tested. The app target adds the UI. Keep new non-UI logic in `erm_core` with a t
   - Folder items carry `PathRole` (the full path) and `StateRole` (NotLoaded, Loading or Loaded), plus a
     "Loading..." placeholder child (with an empty `PathRole`) so the expand arrow shows.
   - `reloadDir(path)` re-lists one folder and re-expands its open subfolders through `m_pendingExpand`.
-  - Uploads and new folders go to `targetDir()`: the selected folder, the selected file's folder, or the top folder.
+  - Uploads, new folders and pastes go to `targetDir()`: the selected folder, the selected file's folder, or the top
+    folder. Drops go to `dropTargetDir()`, the same rule for the row under the cursor, and that folder's row is
+    tinted while dragging (`setDropHighlight`; nothing for the top folder).
+  - Dragging and Ctrl+C carry device paths as `application/x-esderommanager-device-paths` (the serial, then one path
+    per line). `DeviceTreeView::startDrag` builds that data itself, because the base class would remove the rows
+    after a move. Dropping them moves (Shift copies), and Ctrl+V copies. Local files on the clipboard are uploaded.
+  - Copies and moves on the device are `TransferJob::CopyOnDevice`/`MoveOnDevice`: one `cp -R` or `mv` running in
+    the background on the device, with its pid in `/data/local/tmp` for Cancel. Progress comes from polling `du` on
+    the targets, which also keeps the call alive (cp prints nothing). `TransferJob::checkOnDevice` refuses `/proc`,
+    `/sys`, `/dev`, the root folder and a folder into itself. Dragging to Explorer or Finder isn't supported: they
+    need the files to exist on the computer before the drop.
 - **Command line:** `--device <serial>` selects that device once it is online. It is also handy for testing.
 
 ## Conventions

@@ -19,8 +19,9 @@ class QTreeView;
 class QAction;
 
 // Browse the device file system as a tree (folders are listed lazily when
-// expanded); upload (also by drag & drop), download, rename, delete and
-// create folders.
+// expanded); upload (also by drag and drop or pasting files copied on the
+// computer), download, rename, delete and create folders, and move or copy
+// items on the device (dragging, or Ctrl+C and Ctrl+V).
 class FileManagerWidget : public QWidget
 {
     Q_OBJECT
@@ -44,6 +45,12 @@ private:
     void newFolder();
     void renameSelected();
     void deleteSelected();
+    void copySelected();
+    void paste();
+    // Moves or copies device items into destDir, behind the progress dialog, and lists the changed folders again.
+    void transferOnDevice(const QStringList& paths, const QString& destDir, bool move);
+    // Lists again the folders that held changed items, outermost first.
+    void reloadDirs(QStringList dirs);
     void showContextMenu(const QPoint& pos);
     void updateActions();
     void populateShortcuts();
@@ -64,6 +71,10 @@ private:
     // Where uploads and new folders go: the selected folder, the folder of the
     // selected file, or the root.
     QString targetDir() const;
+    // Where a drop at a viewport position goes: the folder under it, the folder of the file under it, or the root.
+    QString dropTargetDir(const QPoint& pos) const;
+    // Tints the row of the folder a drop would go to; nothing for the root or an empty path.
+    void setDropHighlight(const QString& dir);
     // Fits Size, Modified and Permissions to their contents and gives Name the
     // rest, until the user resizes a column.
     void fitColumns();
@@ -87,6 +98,9 @@ private:
     QAction* m_newFolderAction = nullptr;
     QAction* m_renameAction = nullptr;
     QAction* m_deleteAction = nullptr;
+    QAction* m_copyAction = nullptr;
+    QAction* m_pasteAction = nullptr;
+    QString m_dropHighlight;
     int m_nextToken = 0;
     int m_rootToken = 0;
     QHash<QString, int> m_loadTokens; // folder path -> latest listing request
