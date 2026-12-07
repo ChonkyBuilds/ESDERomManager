@@ -23,6 +23,9 @@ protected:
     bool run(QString* summary) override;
 
 private:
+    bool runSteps(QString* summary);
+    // Restarts ES-DE if it is running, so it loads the new gamelists and collections.
+    void restartEsde();
     bool runShellBatches(const QString& prefix, const QStringList& paths, const QString& what);
     void cleanEmptyFolders();
     bool pushFiles(int* failures);
@@ -35,4 +38,5 @@ private:
     SyncPlan m_plan;
     SyncOptions m_options;
     QMap<QString, QStringList> m_collections;
+    bool m_deviceChanged = false; // something on the device was deleted or written
 };

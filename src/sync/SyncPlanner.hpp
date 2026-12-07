@@ -12,7 +12,7 @@ struct SyncOptions
     bool syncCollections = true;   // write custom collections filtered to synced games
     bool enableCollections = true; // add synced collections to CollectionSystemsCustom
     bool preservePlayStats = true; // keep playcount/lastplayed recorded on the device
-    bool forceStopEsde = true;     // am force-stop the ES-DE app before writing
+    bool restartEsde = true;       // restart a running ES-DE after the sync, so it loads the changes
     bool cleanEmptyFolders = true; // remove folders left empty by deletions
     bool deleteOrphanMedia = false; // media on the device whose game is not on the device
 };

@@ -24,7 +24,7 @@ private:
     QCheckBox* m_collections = nullptr;
     QCheckBox* m_enableCollections = nullptr;
     QCheckBox* m_playStats = nullptr;
-    QCheckBox* m_forceStop = nullptr;
+    QCheckBox* m_restartEsde = nullptr;
     QCheckBox* m_cleanFolders = nullptr;
     QCheckBox* m_orphanMedia = nullptr;
     QLineEdit* m_ignored = nullptr;

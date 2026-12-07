@@ -117,12 +117,19 @@ tested. The app target adds the UI. Keep new non-UI logic in `erm_core` with a t
    - Orphan-media cleanup is skipped when a scope is given.
 4. **Preview.** `SyncPreviewDialog` shows the plan.
 5. **Run.** `SyncJob` runs in a worker thread:
-   1. `am force-stop org.es_de.frontend`, so ES-DE can't overwrite the gamelists when it exits.
-   2. Deletions, done first to free space, in batched `rm -rf`. Then empty folders are cleaned up.
-   3. Pushes.
-   4. Gamelists.
-   5. Collections.
-   6. Enabling the synced collections in the device's es_settings.xml.
+   1. Deletions, done first to free space, in batched `rm -rf`. Then empty folders are cleaned up.
+   2. Pushes.
+   3. Gamelists.
+   4. Collections.
+   5. Enabling the synced collections in the device's es_settings.xml.
+   6. `SyncJob::restartEsde` (Settings › Sync, on by default), also after a cancel, if anything on the device changed.
+      If `pidof org.es_de.frontend` finds it running, it is force-stopped and started again: through the HOME intent
+      when it is the default launcher, otherwise through its launcher activity.
+      - ES-DE reads gamelists only at startup, so a running copy shows the old library.
+      - It saves metadata by re-reading `gamelist.xml` and replacing only the games it changed. It writes collections
+        and es_settings.xml only when the user edits them. So a running ES-DE doesn't wipe a sync on exit.
+      - ES-DE is deliberately **not** stopped before the sync: Android relaunches a force-stopped home app at once,
+        mid-sync.
 6. **Merge gamelists.** `MetadataBuilder::buildGamelist`:
    - Desired games take the desktop entry.
    - Device-only games keep the device entry.

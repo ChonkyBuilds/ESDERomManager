@@ -129,4 +129,21 @@ QString trimmedLine(const QByteArray& text)
 {
     return QString::fromUtf8(text).trimmed();
 }
+
+QString parseResolvedActivity(const QString& text)
+{
+    // A "priority=... isDefault=true" line may come first; "No activity found" means none.
+    const QStringList lines = text.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    for (auto it = lines.crbegin(); it != lines.crend(); ++it)
+    {
+        const QString line = it->trimmed();
+        if (line.isEmpty())
+            continue;
+        const int slash = line.indexOf(QLatin1Char('/'));
+        if (slash <= 0 || slash == line.size() - 1 || line.contains(QLatin1Char(' ')) || line.contains(QLatin1Char('=')))
+            return {};
+        return line;
+    }
+    return {};
+}
 } // namespace AdbParsers

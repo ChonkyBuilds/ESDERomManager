@@ -82,7 +82,7 @@ SyncOptions syncOptions()
     o.syncCollections = s.value(QStringLiteral("sync/collections"), true).toBool();
     o.enableCollections = s.value(QStringLiteral("sync/enableCollections"), true).toBool();
     o.preservePlayStats = s.value(QStringLiteral("sync/preservePlayStats"), true).toBool();
-    o.forceStopEsde = s.value(QStringLiteral("sync/forceStopEsde"), true).toBool();
+    o.restartEsde = s.value(QStringLiteral("sync/restartEsde"), true).toBool();
     o.cleanEmptyFolders = s.value(QStringLiteral("sync/cleanEmptyFolders"), true).toBool();
     o.deleteOrphanMedia = s.value(QStringLiteral("sync/deleteOrphanMedia"), false).toBool();
     return o;
@@ -98,7 +98,8 @@ void setSyncOptions(const SyncOptions& o)
     s.setValue(QStringLiteral("sync/collections"), o.syncCollections);
     s.setValue(QStringLiteral("sync/enableCollections"), o.enableCollections);
     s.setValue(QStringLiteral("sync/preservePlayStats"), o.preservePlayStats);
-    s.setValue(QStringLiteral("sync/forceStopEsde"), o.forceStopEsde);
+    s.setValue(QStringLiteral("sync/restartEsde"), o.restartEsde);
+    s.remove(QStringLiteral("sync/forceStopEsde")); // replaced by restartEsde
     s.setValue(QStringLiteral("sync/cleanEmptyFolders"), o.cleanEmptyFolders);
     s.setValue(QStringLiteral("sync/deleteOrphanMedia"), o.deleteOrphanMedia);
 }

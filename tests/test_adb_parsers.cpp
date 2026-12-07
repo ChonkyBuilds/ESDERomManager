@@ -64,6 +64,17 @@ private Q_SLOTS:
         QCOMPARE(avail, qint64(499000) * 1024);
     }
 
+    void resolvedActivity()
+    {
+        QCOMPARE(AdbParsers::parseResolvedActivity(QStringLiteral("priority=0 preferredOrder=0 match=0x108000 specificIndex=-1 isDefault=true\n"
+                                                                  "org.es_de.frontend/.MainActivity\n")),
+                 QStringLiteral("org.es_de.frontend/.MainActivity"));
+        QCOMPARE(AdbParsers::parseResolvedActivity(QStringLiteral("com.example.launcher/com.example.launcher.Home\r\n")),
+                 QStringLiteral("com.example.launcher/com.example.launcher.Home"));
+        QVERIFY(AdbParsers::parseResolvedActivity(QStringLiteral("No activity found\n")).isEmpty());
+        QVERIFY(AdbParsers::parseResolvedActivity(QString()).isEmpty());
+    }
+
     void shellQuote()
     {
         QCOMPARE(Shell::quote(QStringLiteral("Mario's Game (USA).zip")), QStringLiteral("'Mario'\\''s Game (USA).zip'"));

@@ -72,14 +72,16 @@ SettingsDialog::SettingsDialog(QWidget* parent)
 
     auto* behaviourBox = new QGroupBox(QStringLiteral("Behaviour"), syncPage);
     auto* behaviourLayout = new QVBoxLayout(behaviourBox);
-    m_forceStop = new QCheckBox(QStringLiteral("Close ES-DE on the device before syncing (recommended)"), behaviourBox);
-    m_forceStop->setToolTip(QStringLiteral("A running ES-DE rewrites its gamelists when it exits, which would undo the sync."));
-    m_forceStop->setChecked(opts.forceStopEsde);
+    m_restartEsde = new QCheckBox(QStringLiteral("Restart ES-DE on the device after syncing (recommended)"), behaviourBox);
+    m_restartEsde->setToolTip(QStringLiteral("ES-DE reads its gamelists only when it starts. Until it restarts it shows the old library, and "
+                                             "playing a game or editing a collection there can overwrite parts of the sync. "
+                                             "ES-DE is restarted only if it is running and the sync changed something."));
+    m_restartEsde->setChecked(opts.restartEsde);
     m_cleanFolders = new QCheckBox(QStringLiteral("Remove folders left empty after deleting games"), behaviourBox);
     m_cleanFolders->setChecked(opts.cleanEmptyFolders);
     m_orphanMedia = new QCheckBox(QStringLiteral("Delete media on the device whose game is not on the device"), behaviourBox);
     m_orphanMedia->setChecked(opts.deleteOrphanMedia);
-    behaviourLayout->addWidget(m_forceStop);
+    behaviourLayout->addWidget(m_restartEsde);
     behaviourLayout->addWidget(m_cleanFolders);
     behaviourLayout->addWidget(m_orphanMedia);
     syncLayout->addWidget(behaviourBox);
@@ -152,7 +154,7 @@ void SettingsDialog::accept()
     o.preservePlayStats = m_playStats->isChecked();
     o.syncCollections = m_collections->isChecked();
     o.enableCollections = m_enableCollections->isChecked();
-    o.forceStopEsde = m_forceStop->isChecked();
+    o.restartEsde = m_restartEsde->isChecked();
     o.cleanEmptyFolders = m_cleanFolders->isChecked();
     o.deleteOrphanMedia = m_orphanMedia->isChecked();
     AppSettings::setSyncOptions(o);

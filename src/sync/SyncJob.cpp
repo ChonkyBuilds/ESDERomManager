@@ -1,6 +1,7 @@
 #include "sync/SyncJob.hpp"
 
 #include "adb/AdbClient.hpp"
+#include "adb/AdbParsers.hpp"
 #include "esde/Collections.hpp"
 #include "sync/MetadataBuilder.hpp"
 #include "util/Format.hpp"
@@ -30,13 +31,16 @@ SyncJob::SyncJob(QString serial, std::shared_ptr<const Library> library, DeviceP
 
 bool SyncJob::run(QString* summary)
 {
-    setTotals(m_plan.pushBytes(), m_plan.pushes.size());
+    const bool ok = runSteps(summary);
+    // Also after a cancel: whatever was already changed should show up in ES-DE.
+    if (m_options.restartEsde && m_deviceChanged)
+        restartEsde();
+    return ok;
+}
 
-    if (m_options.forceStopEsde)
-    {
-        info(QStringLiteral("Closing ES-DE on the device so it does not overwrite the new metadata..."));
-        AdbClient::shell(m_serial, QStringLiteral("am force-stop %1").arg(kEsdePackage), 15000);
-    }
+bool SyncJob::runSteps(QString* summary)
+{
+    setTotals(m_plan.pushBytes(), m_plan.pushes.size());
 
     // 1. Deletions first, to free space.
     bool ok = true;
@@ -44,6 +48,7 @@ bool SyncJob::run(QString* summary)
     {
         setCurrent(QStringLiteral("Deleting files..."));
         info(QStringLiteral("Deleting %1 (%2)").arg(Format::count(m_plan.deleteGames.size(), QStringLiteral("game"))).arg(Format::size(m_plan.freedBytes)));
+        m_deviceChanged = true;
         ok &= runShellBatches(QStringLiteral("rm -rf --"), m_plan.deleteDirs, QStringLiteral("folders"));
         ok &= runShellBatches(QStringLiteral("rm -f --"), m_plan.deleteFiles, QStringLiteral("files"));
         if (m_options.cleanEmptyFolders)
@@ -182,6 +187,10 @@ bool SyncJob::pushFiles(int* failures)
             ++*failures;
             addBytes(op.size - sent);
         }
+        else
+        {
+            m_deviceChanged = true;
+        }
         itemDone();
     }
     return true;
@@ -262,6 +271,7 @@ void SyncJob::syncGamelists()
             error(QStringLiteral("Failed to write gamelist for %1: %2").arg(sys, err));
             continue;
         }
+        m_deviceChanged = true;
         ++written;
     }
     info(QStringLiteral("Gamelists updated: %1").arg(written));
@@ -314,6 +324,7 @@ bool SyncJob::syncCollections()
             ok = false;
             continue;
         }
+        m_deviceChanged = true;
         ++written;
     }
     info(QStringLiteral("Collections updated: %1 on the device, %2 on the computer").arg(written).arg(writtenDesktop));
@@ -331,13 +342,55 @@ bool SyncJob::syncCollections()
             if (changed)
             {
                 if (sync.pushData(updated, settingsPath, &err))
+                {
+                    m_deviceChanged = true;
                     info(QStringLiteral("Enabled the synced collections in ES-DE's settings."));
+                }
                 else
                     warn(QStringLiteral("Could not update es_settings.xml: %1").arg(err));
             }
         }
     }
     return ok;
+}
+
+void SyncJob::restartEsde()
+{
+    // ES-DE reads gamelists, collections and settings only at startup. A running copy would show the old library,
+    // and a later metadata save or collection edit in it could overwrite parts of the sync. It isn't stopped before
+    // the sync, because a force-stopped home app is relaunched by Android at once, mid-sync.
+    if (!AdbClient::shell(m_serial, QStringLiteral("pidof %1").arg(kEsdePackage), 15000).success())
+    {
+        info(QStringLiteral("ES-DE isn't running on the device; it will load the changes when it starts."));
+        return;
+    }
+    setCurrent(QStringLiteral("Restarting ES-DE..."));
+    const QString home = AdbParsers::parseResolvedActivity(
+        AdbClient::shell(m_serial, QStringLiteral("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME"), 15000)
+            .out());
+    const bool isHome = home.startsWith(kEsdePackage + QLatin1Char('/'));
+    QString launch;
+    if (isHome)
+    {
+        launch = QStringLiteral("am start -a android.intent.action.MAIN -c android.intent.category.HOME");
+    }
+    else
+    {
+        const QString activity = AdbParsers::parseResolvedActivity(
+            AdbClient::shell(m_serial, QStringLiteral("cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER %1").arg(kEsdePackage), 15000)
+                .out());
+        if (!activity.isEmpty())
+            launch = QStringLiteral("am start -n %1").arg(Shell::quote(activity));
+        else
+            launch = QStringLiteral("monkey -p %1 -c android.intent.category.LAUNCHER 1").arg(kEsdePackage);
+    }
+    AdbClient::shell(m_serial, QStringLiteral("am force-stop %1").arg(kEsdePackage), 15000);
+    const ShellResult started = AdbClient::shell(m_serial, launch, 15000);
+    setCurrent(QString());
+    if (started.success())
+        info(QStringLiteral("Restarted ES-DE on the device, so it shows the changes."));
+    else
+        warn(QStringLiteral("ES-DE was closed on the device but could not be started again; start it yourself to see the changes."));
 }
 
 bool SyncJob::writeDesktopCollection(const QString& name, const QStringList& keys, bool* written)

@@ -51,8 +51,8 @@ SyncPreviewDialog::SyncPreviewDialog(const SyncPlan& plan, const Library& librar
                                        .arg(Format::size(needed - state.freeBytes))
                                  : QStringLiteral(", %1 after sync").arg(Format::size(state.freeBytes - needed)));
     }
-    if (options.forceStopEsde)
-        lines << QStringLiteral("ES-DE will be closed on the device while syncing.");
+    if (options.restartEsde)
+        lines << QStringLiteral("If ES-DE is running on the device, it will be restarted after the sync.");
     auto* summary = new QLabel(lines.join(QStringLiteral("<br>")), this);
     summary->setWordWrap(true);
     layout->addWidget(summary);

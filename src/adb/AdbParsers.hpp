@@ -22,4 +22,8 @@ bool parseDf(const QString& text, qint64* availableBytes, qint64* totalBytes);
 
 // Value of a getprop line, trimmed.
 QString trimmedLine(const QByteArray& text);
+
+// Output of `cmd package resolve-activity --brief ...`: the resolved component
+// ("package/.Activity", the last line), or empty when nothing resolved.
+QString parseResolvedActivity(const QString& text);
 } // namespace AdbParsers

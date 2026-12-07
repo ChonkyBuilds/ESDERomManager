@@ -61,7 +61,8 @@ Google's platform-tools for you.
    `ES-DE/settings/es_settings.xml` exists. The choice is remembered per device, keyed by its serial number, so it
    survives the changing ports of wireless adb.
 4. **Tick and sync:** the *Pending* column shows what will happen to each game. **Sync to device** shows a preview, then
-   runs the sync. ES-DE is closed on the device first, so it can't overwrite the new gamelists when it exits.
+   runs the sync. If ES-DE is running on the device, it is restarted afterwards so it loads the new library (this also
+   works when ES-DE is your home screen app).
    To sync only part of the library, right-click games and choose **Sync only this game**, or right-click a system
    in the sidebar and choose **Sync this system only**. Right-click a custom collection for **Sync this collection
    only**: it syncs that collection's games with pending changes and saves that one collection file. Everything
