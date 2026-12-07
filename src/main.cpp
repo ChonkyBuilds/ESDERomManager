@@ -1,4 +1,5 @@
 #include "adb/AdbTypes.hpp"
+#include "ui/AppStyle.hpp"
 #include "ui/MainWindow.hpp"
 
 #include <QApplication>
@@ -14,7 +15,7 @@ int main(int argc, char* argv[])
     QApplication::setApplicationDisplayName(QStringLiteral("ESDE ROM Manager"));
     QApplication::setApplicationVersion(QStringLiteral(APP_VERSION));
     QApplication::setWindowIcon(QIcon(QStringLiteral(":/icons/app.png")));
-    QApplication::setStyle(QStringLiteral("Fusion"));
+    QApplication::setStyle(new AppStyle);
 
     qRegisterMetaType<AdbDevice>();
 

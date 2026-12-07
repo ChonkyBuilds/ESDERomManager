@@ -53,7 +53,7 @@ ask them to close it.
 | `src/sync/` | `DeviceScanner`/`DeviceStatus` (DeviceState.*), `SyncPlanner`, `MetadataBuilder`, `DeviceJob` and its subclasses `SyncJob`, `TransferJob` and `ApkInstaller`. |
 | `src/app/` | `AppSettings`: typed QSettings, in INI format (`%APPDATA%/ESDERomManager/ESDERomManager.ini` on Windows). |
 | `src/util/` | `Format` (sizes, `Format::count` plurals), `ShellQuote` (quoting and batched `rm`), `ZipArchive` (wraps private QZipReader). |
-| `src/ui/` | Qt Widgets: `MainWindow`, `DeviceController`, `GameTableModel`, `GameFilterProxy`, `GameDetailsPanel`, `SidebarTree`, `FileManagerWidget`, `AppsWidget`, and dialogs. |
+| `src/ui/` | Qt Widgets: `MainWindow`, `DeviceController`, `GameTableModel`, `GameFilterProxy`, `GameDetailsPanel`, `SidebarTree`, `FileManagerWidget`, `AppsWidget`, and dialogs. `AppStyle` (Fusion plus column separator lines in every table and tree). |
 | `tests/` | Qt Test suites for the core: `test_esde`, `test_grouping`, `test_adb_parsers` and `test_sync`. |
 | `tools/` | `make_icon.py` (app icon) and `generate_esde_systems.py`, which regenerates `src/esde/EsdeSystemsData.inc` from ES-DE's `es_systems.xml` files. |
 | `.github/workflows/` | `ci.yml` (build and test on 3 OSes) and `release.yml` (on `v*` tags: zip, universal dmg, AppImage, draft release). |

@@ -153,6 +153,7 @@ set(UI_SOURCES
     src/ui/FileManagerWidget.cpp
     src/ui/AppsWidget.cpp
     src/ui/DeviceController.cpp
+    src/ui/AppStyle.cpp
 )
 set(UI_HEADERS
     src/ui/MainWindow.hpp
@@ -172,6 +173,7 @@ set(UI_HEADERS
     src/ui/FileManagerWidget.hpp
     src/ui/AppsWidget.hpp
     src/ui/DeviceController.hpp
+    src/ui/AppStyle.hpp
 )
 
 qt_add_executable(${PROJECT_NAME} WIN32 MACOSX_BUNDLE ${UI_SOURCES} ${UI_HEADERS})
