@@ -1,139 +1,270 @@
 # ESDE ROM Manager
 
-A desktop app (Windows, Linux, macOS) that keeps the ROMs on an Android emulation handheld in sync with an
-[ES-DE](https://es-de.org) library on your computer, over wireless adb.
+Pick which games from your computer's [ES-DE](https://es-de.org) library go on your Android emulation handheld, and
+keep the handheld in sync, over Wi-Fi or USB.
 
-Tick the games you want on the device, untick the ones you don't, and press **Sync to device**. The app then copies
-or deletes the ROMs, their scraped media, the gamelist metadata (including custom names) and your custom collections.
+Your full collection lives on the computer: every ROM, scraped cover, video and game description. The handheld has
+less storage, so it only holds a selection. ESDE ROM Manager shows the whole library in one list with a checkbox per
+game. Tick the games you want on the handheld, untick the ones you're done with, and press **Sync to device**. The
+app then:
+
+- copies the ticked games that aren't on the handheld yet, together with their covers, screenshots, videos and other
+  scraped media,
+- deletes the unticked games (and their media) from the handheld,
+- updates the game names, descriptions and other metadata in ES-DE on the handheld, while keeping your play counts
+  and last-played dates,
+- keeps your custom collections in step on both sides,
+- restarts ES-DE on the handheld, so the new library shows up straight away.
+
+There is no need to re-scrape on the handheld or copy folders by hand.
+
+ESDE ROM Manager runs on Windows, Linux and macOS. It is free software under the GPLv3.
 
 ## Features
 
-- **Library view** of the desktop ES-DE collection. It has system and custom-collection filters, search, status
-  filters, and a details panel with cover art, metadata and file list.
-- **Device state.** Every game shows whether it is on the device, missing files or media, or only on the device.
-  Images are matched by name whatever their format: a device `Mario.png` for a desktop `Mario.jpg` shows as a
-  different format, and syncing replaces it with the desktop file.
-  Games found only on the device can be kept or deleted like any other.
-- **Media compare.** Double-click a media file in the details panel to see the desktop and device versions side by
-  side, and whether they are identical. Videos and manuals open in your default player or viewer. Device copies are
-  fetched into a temporary folder that is removed when the app closes. **Sync using this version** under either side
-  replaces the other side's file with it.
-- **Only real games are listed.** A file counts as a game only if ES-DE accepts its extension for that system, using
-  ES-DE's own lists plus your `custom_systems/es_systems.xml`. Save states and other emulator files next to the ROMs
-  (a melonDS `.ml0` in `nds`, say) are left out on the computer and on the device. **Settings › Library** can skip
-  more file types.
-- **Multi-file games are grouped.**
-  - `.m3u`, `.cue`, `.gdi`, `.ccd`, `.mds` and `.toc` files take their discs and tracks with them.
-  - Folders named like files (`Game.ps3`, `Game.wiiu`) are treated as one game.
-  - Hidden `.discs`-style folders are supported.
-- **Metadata sync.**
-  - Gamelists are merged so the desktop's names, descriptions and other metadata win.
-  - The device's play counts, last-played dates and alternative-emulator choices are preserved.
-- **Custom collections** are read from both the computer and the device and merged, so games added to a collection
-  on the handheld are kept, and collections that exist only on the device show up too.
-  - Select a collection in the sidebar to get an **Include** checkbox column in the game list. Tick or untick games
-    to add them to or remove them from that collection. The column is hidden when a system or **All games** is
-    selected. You can also right-click games and choose **Add to collection** or **Remove from collection**.
-  - A sync saves the merged collections on both sides. The computer's copy lists every game. The device's copy lists
-    only the games that are on it, and the collection is enabled in ES-DE's settings there.
-- **Sync preview.** Before anything changes, you see what will be copied, updated and deleted, and the free space left.
-- **Device manager.** Wireless debugging pairing and connecting, with devices discovered over mDNS. USB devices work too.
-  While the app connects to a device and reads its files, a progress window shows what it is doing. Cancel
-  disconnects the app from the device.
-- **File manager** for the device: browse, upload and download (including drag and drop), new folder, rename, delete.
-- **App installer** for `.apk`, `.apks`, `.xapk` and `.apkm`. Splits that don't match the device's ABI are skipped,
-  and OBB files are pushed to `Android/obb`. Installed apps can be uninstalled.
+- **One list for your whole library.** Filter by system or custom collection, search by name, file, developer or
+  genre, and show only the games that are on the device, not on it, missing media, or waiting to sync. The details
+  panel shows the cover, the description and every file of the game.
+- **See what is on the handheld.** Each game shows whether it is on the device, incomplete, missing some media, or
+  only on the device (a game you copied there some other way). Device-only games can be kept or deleted like any
+  other game.
+- **Safe sync.** A preview lists everything that will be copied, updated and deleted, and the free space left
+  afterwards, before anything changes.
+- **Sync only part of the library.** Right-click a game, a system or a custom collection to sync just that and leave
+  everything else on the handheld as it is.
+- **Multi-disc and multi-file games are handled.** A `.m3u` playlist or a `.cue` sheet takes its discs and tracks
+  with it, and folder games such as `Game.ps3` or `Game.wiiu` are copied as one game.
+- **Only real games are listed.** The app uses ES-DE's own list of file types for each system, so save states and
+  other emulator files next to your ROMs are never shown as games and never deleted.
+- **Your progress is kept.** Play counts, last-played dates and per-game emulator choices made on the handheld are
+  preserved. Everything else (names, descriptions, ratings, ...) comes from the computer.
+- **Custom collections.** Collections from the computer and the handheld are merged, so games you added to a
+  collection on the handheld are kept. Select a collection to tick games in and out of it right in the list.
+- **Media compare.** Double-click a cover or other media file to see the computer and handheld versions side by
+  side, and choose which one to keep on both.
+- **Device manager.** Pair and connect over wireless debugging, with devices on your network found automatically.
+  USB devices work too.
+- **Device file manager.** Browse the handheld's storage, upload files and folders (drag and drop works), download
+  them, and create, rename and delete folders and files.
+- **App installer.** Install `.apk`, `.apks`, `.xapk` and `.apkm` files on the handheld, including OBB data, and
+  uninstall apps.
 
-The app talks to the adb server directly over its socket protocol (sync service, shell v2, device tracking). The
-`adb` binary is used only to start the server and to install apps. If adb isn't found, **Settings › ADB** can download
-Google's platform-tools for you.
+## What you need
 
-## Using it
+### On the computer
 
-1. **First start:** choose your desktop ROM folder and ES-DE folder (the one holding `gamelists/`, `downloaded_media/`,
-   `collections/` and `settings/`). Custom `ROMDirectory` and `MediaDirectory` values in `es_settings.xml` are honoured.
-2. **Connect a device:** use **Connect…**.
-   - On the device, open **Developer options › Wireless debugging**.
-   - Pair it once with **Pair device with pairing code**.
-   - Then connect, using the address shown on the Wireless debugging screen. Paired devices on your network appear
-     in the list and connect with a double-click.
-3. **Device folders:** pick the ES-DE and ROM folders on the device. They are detected automatically when
-   `ES-DE/settings/es_settings.xml` exists. The choice is remembered per device, keyed by its serial number, so it
-   survives the changing ports of wireless adb.
-4. **Tick and sync:** the *Pending* column shows what will happen to each game. **Sync to device** shows a preview, then
-   runs the sync. If ES-DE is running on the device, it is restarted afterwards so it loads the new library (this also
-   works when ES-DE is your home screen app).
-   To sync only part of the library, right-click games and choose **Sync only this game**, or right-click a system
-   in the sidebar and choose **Sync this system only**. Right-click a custom collection for **Sync this collection
-   only**: it syncs that collection's games with pending changes and saves that one collection file. Everything
-   else stays as it is on the device.
+- **Windows 10 (1809) or later, 64-bit**, **macOS 12 or later** (Apple Silicon or Intel), or **a 64-bit Linux**
+  with glibc 2.35 or later (Ubuntu 22.04, Debian 12, Fedora 36 and newer).
+- **An ES-DE library**: a ROM folder, plus the ES-DE folder with the scraped media and gamelists. The easiest way to
+  get it is to install [ES-DE](https://es-de.org) on the computer and scrape your games there. ES-DE itself doesn't
+  have to be running. Without gamelists the app still works, but games have no names, descriptions or media beyond
+  the ROM files.
+  - The ES-DE folder is the one that holds `gamelists`, `downloaded_media`, `collections` and `settings`.
+    It is usually `ES-DE` in your home folder (`C:\Users\<you>\ES-DE` on Windows), or the `ES-DE` folder next to
+    `ES-DE.exe` for the portable Windows release.
+  - Custom ROM and media folders set in ES-DE (`ROMDirectory` and `MediaDirectory`) are picked up automatically.
+- **adb** (Android Debug Bridge), from Google's
+  [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools). You don't have to
+  install it yourself: if the app can't find adb, click **Get adb...** in the **Connect...** window (or
+  **Settings › ADB › Download Android platform-tools from Google**) and it downloads Google's copy for you.
+  - The app finds an existing adb on your `PATH`, in `ANDROID_HOME`, in the Android SDK's default folder or in
+    `C:\platform-tools`. A different location can be set under **Settings › ADB**.
+  - Linux: `sudo apt install adb` (Debian/Ubuntu) or `sudo dnf install android-tools` (Fedora) also works.
+  - macOS: `brew install android-platform-tools` also works.
+- **Windows only, the Visual C++ runtime** is included in the download, so you don't normally need to install
+  anything. If Windows reports that `VCRUNTIME140.dll` or `MSVCP140.dll` is missing, install the
+  [Microsoft Visual C++ Redistributable (x64)](https://aka.ms/vs/17/release/vc_redist.x64.exe).
 
-Under **Settings › Sync** you choose which media types to copy (videos and manuals are off by default), whether to sync
-gamelists and collections, and a few cleanup options.
+### On the handheld
 
-Command line: `ESDERomManager --device <adb serial>` selects that device as soon as it is online.
+- **Android 11 or later** for wireless connections. Older Android versions work over a USB cable.
+- **ES-DE for Android**, installed and **started at least once**, with its ROM folder chosen during its setup. The
+  app finds ES-DE's folders on the device by looking for `ES-DE/settings/es_settings.xml`.
+- **Developer options** turned on: open **Settings › About phone** (on some devices **About device** or **System**)
+  and tap **Build number** seven times. Then, in **Developer options**, turn on:
+  - **Wireless debugging**, to connect over Wi-Fi, or
+  - **USB debugging**, to connect with a cable.
+- The handheld and the computer on the **same Wi-Fi network**, for wireless connections.
+- **Windows and USB only:** some devices need their maker's USB driver before adb can see them. If the device doesn't
+  appear over USB, install the driver from the manufacturer's website (for Google devices, the
+  [Google USB Driver](https://developer.android.com/studio/run/win-usb)), or use wireless debugging instead.
 
-## Building
+## Installing
 
-The build needs CMake ≥ 3.21 and a C++20 compiler (MSVC 2022, GCC 11+ or Apple Clang 14+).
+Download the package for your system from the
+[Releases page](https://github.com/ChonkyBuilds/ESDERomManager/releases):
 
-```sh
-cmake -S . -B build
-cmake --build build --config Release
-ctest --test-dir build -C Release --output-on-failure
-```
+| System | File | How to install |
+|---|---|---|
+| Windows | `ESDERomManager-<version>-windows-x64.zip` | Unzip anywhere and run `ESDERomManager.exe`. There is no installer. |
+| macOS | `ESDERomManager-<version>-macos-universal.dmg` | Open the dmg and drag the app to **Applications**. See the note below. |
+| Linux | `ESDERomManager-<version>-linux-x86_64.AppImage` | Make it executable (`chmod +x ESDERomManager-*.AppImage`) and run it. |
 
-If no Qt 6 is found, CMake downloads Qt 6.9.1 into `build/Qt` with [aqt](https://github.com/miurahr/aqtinstall):
+- **macOS:** the app isn't notarized by Apple, so the first launch is blocked. Right-click the app and choose
+  **Open**, or run `xattr -cr /Applications/ESDERomManager.app` in Terminal.
+- **Linux:** AppImages need FUSE 2. If it doesn't start, install it (`sudo apt install libfuse2`, or `libfuse2t64`
+  on Ubuntu 24.04), or run it with `--appimage-extract-and-run`.
 
-- On Windows, the standalone `aqt.exe` is downloaded, so no Python is needed.
-- On Linux and macOS, `aqt` must be installed first: `pip install aqtinstall`.
+To build the app yourself, see [BUILDING.md](BUILDING.md).
 
-To use an existing Qt instead, pass `-DCMAKE_PREFIX_PATH=/path/to/Qt/6.x/<arch>`.
+## Getting started
 
-On Windows the Qt runtime is deployed next to the exe after each build, so `build/Release/ESDERomManager.exe` runs as
-is. `cmake --install build --config Release --prefix <dir>` produces a self-contained folder: on Windows that is the
-exe with Qt and the MSVC runtime, and on macOS an `.app` bundle. `<dir>` must be an absolute path, because Qt's
-deploy step rejects a relative one.
+### 1. Choose your library
 
-Linux needs the usual Qt build dependencies:
-`sudo apt install libgl1-mesa-dev libegl1-mesa-dev libxkbcommon-dev libfontconfig1-dev libfreetype-dev`.
+On first start, the app asks for:
 
-## Continuous integration and releases
+- **ES-DE folder**: the ES-DE folder on the computer (see [What you need](#on-the-computer)).
+- **ROM folder**: the folder with one subfolder per system (`snes`, `psx`, `n64`, ...).
+- **Media folder**: leave it empty to use ES-DE's setting or `<ES-DE folder>/downloaded_media`.
 
-- `.github/workflows/ci.yml` builds and tests on Windows, Linux and macOS for every push to `main` and every pull request.
-- `.github/workflows/release.yml` runs when a `v*` tag is pushed. It builds and tests on all three platforms, then
-  creates a **draft** GitHub release with:
-  - `ESDERomManager-<tag>-windows-x64.zip`
-  - `ESDERomManager-<tag>-macos-universal.dmg` (Apple Silicon and Intel)
-  - `ESDERomManager-<tag>-linux-x86_64.AppImage`
-- To test the release build without tagging, open **Actions › Build and Release › Run workflow** and pick a branch.
-  It builds the same three packages (named `ESDERomManager-test-<branch>-<commit>-...`) and attaches them to the run
-  as artifacts for 14 days, without creating a release.
+You can change these later under **Library › Library folders...**. After a scan the list shows every game.
 
-```sh
-git tag v1.0.0
-git push origin v1.0.0
-```
+### 2. Connect the handheld
 
-The app version comes from `git describe`. The macOS build is ad-hoc signed, not notarized. On first launch,
-right-click the app and choose **Open**, or run `xattr -cr "/Applications/ESDERomManager.app"`.
+Click **Connect...** in the toolbar.
 
-## Project layout
+**Over Wi-Fi (wireless debugging):**
 
-```
-src/adb/       adb server protocol client (host services, sync, shell v2, device tracking), adb discovery
-src/esde/      ES-DE formats: es_settings.xml, gamelist.xml, custom collections, system names
-src/library/   desktop library scan and multi-file ROM grouping
-src/sync/      device scan, sync planning, metadata merging, background jobs (sync, transfers, APK install)
-src/app/       persistent settings
-src/ui/        Qt Widgets user interface
-tests/         unit tests (Qt Test) for the non-UI code
-cmake/         aqt-based Qt download
-packaging/     Linux desktop entry
-tools/         icon generator (python tools/make_icon.py src/resources/icons) and the ES-DE systems table generator
-               (python tools/generate_esde_systems.py)
-```
+1. On the handheld, open **Developer options › Wireless debugging**.
+2. The first time only, pair it: tap **Pair device with pairing code** on the handheld. In the app, enter the
+   address and the six-digit code it shows and click **Pair**. The handheld also appears under **Discovered on the
+   network**, and double-clicking it fills in the address.
+3. Connect: enter the address shown on the main **Wireless debugging** screen (`192.168.1.20:37000`, say) and click
+   **Connect**, or double-click the device under **Discovered on the network**.
+
+The port changes every time wireless debugging is turned on, so use the address currently shown. Next time, the
+paired device usually shows up in the list and connects with a double-click.
+
+**Over USB:** plug the handheld in with **USB debugging** turned on, and accept the **Allow USB debugging?** prompt
+on its screen. It appears in the device list by itself.
+
+Select the device in the device list at the top of the main window if it isn't selected already.
+
+### 3. Set the device folders
+
+The first time you use a handheld, the **Device folders** window opens. Click **Auto-detect** to find ES-DE's folder
+and its ROM folder on the device, or browse to them:
+
+- **ES-DE folder**: usually `/storage/emulated/0/ES-DE`.
+- **ROM folder**: the ROM folder you chose in ES-DE's setup, for example `/storage/emulated/0/ROMs` or a folder on
+  the SD card.
+- **Media folder**: leave it empty to use `<ES-DE folder>/downloaded_media`.
+
+The choice is remembered for each handheld. You can change it under **Device › Device folders...**.
+
+### 4. Tick and sync
+
+The app reads what is on the handheld and ticks every game that is already there.
+
+1. Tick the games you want on the handheld and untick the ones you want removed. The **Pending** column shows what
+   will happen to each game: **+ Copy**, **~ Update** or **- Delete**.
+2. Click **Sync to device**. The preview lists every change and the free space left afterwards.
+3. Click **Start sync**. You can cancel at any time. Work that is finished stays done.
+
+When the sync is done, ES-DE on the handheld restarts and shows the new library.
+
+> **Unticking a game deletes it from the handheld** when you sync, including games that exist only on the handheld.
+> The preview always lists these deletions first, so check it before you confirm. Save states, saves and other
+> files that aren't games are never deleted.
+
+## Everyday use
+
+### Reading the list
+
+- **Device status** says whether a game is on the device, incomplete (some of its files are missing or have another
+  size), on the device but missing media, only on the device, or not on the device.
+- **Filters** above the list narrow it down: **On device**, **Not on device**, **Pending changes**, **Ticked**,
+  **Media missing on device** and **Only on device**. **Show hidden** includes games marked as hidden in ES-DE.
+- **Tick all shown** and **Untick all shown** act on the filtered list, so you can, say, search for a series and tick
+  it in one click.
+- **Revert** throws away your pending changes and ticks exactly what is on the handheld again.
+- A game counts as on the device when every file is there with the same size. Covers and screenshots match by name
+  whatever their format: a `Mario.png` on the handheld for a `Mario.jpg` on the computer counts as present, and a
+  sync replaces it with the computer's file.
+
+### Syncing part of the library
+
+Right-click to sync only some games. Everything else on the handheld is left exactly as it is.
+
+- On games in the list: **Sync only this game** or **Sync only the N selected games**.
+- On a system in the sidebar: **Sync this system only**.
+- On a custom collection in the sidebar: **Sync this collection only**. This syncs the collection's games that have
+  pending changes and saves that collection file.
+
+### Custom collections
+
+Select a custom collection in the sidebar. An **Include** column appears next to the game names: tick a game to add
+it to the collection, untick it to remove it. Right-clicking games also offers **Add to collection** and **Remove
+from collection**.
+
+A sync saves the collections on both sides. The computer keeps the full list. The handheld gets only the games that
+are on it, and the collection is turned on in ES-DE there.
+
+### Comparing media
+
+Double-click a media file (a cover, screenshot, video, manual, ...) in the details panel. The computer and handheld
+versions open side by side, with a note saying whether they are identical. **Sync using this version** under either
+side copies that file over the other one. Videos and manuals open in your default player or viewer.
+
+### Device files and apps
+
+- The **Device files** tab browses the handheld's storage. Drop files or folders on it to upload them, or use
+  **Upload files...**, **Upload folder...** and **Download...**. **Places** jumps to the internal storage, the SD
+  card, or the device's ROM, ES-DE and media folders.
+- The **Apps** tab installs `.apk`, `.apks`, `.xapk` and `.apkm` files (emulators, for example) and uninstalls
+  apps. Bundles get only the parts that match the device, and OBB game data goes to `Android/obb`.
+
+## Settings
+
+**Settings** in the toolbar:
+
+- **Sync:**
+  - Which media types are copied to the handheld. Videos and manuals are off by default because they take a lot of
+    space.
+  - Whether gamelists (names, descriptions and so on) and custom collections are written, whether play counts on the
+    handheld are kept, and whether copied collections are turned on in ES-DE.
+  - Restart ES-DE on the handheld after a sync (on by default and recommended: ES-DE reads its game lists only when
+    it starts).
+  - Clean-up: remove folders left empty, and delete media on the handheld whose game isn't there.
+- **Library:** extra file types to ignore when scanning.
+- **ADB:** the adb program to use, or a download of Google's platform-tools.
+
+The app's own settings are stored in `ESDERomManager.ini`, in `%APPDATA%\ESDERomManager` on Windows and
+`~/.config/ESDERomManager` on Linux and macOS.
+
+## Troubleshooting
+
+- **"adb was not found":** click **Get adb...** in the **Connect...** window, or point **Settings › ADB** at your
+  `adb`.
+- **The device shows as "unauthorized":** look at the handheld's screen and accept the debugging prompt. Tick
+  **Always allow from this computer** to skip it next time.
+- **Connecting over Wi-Fi fails:** check that both are on the same network and that **Wireless debugging** is still
+  on. Use the address and port currently shown on the handheld, because the port changes each time. If the device
+  was never paired with this computer, pair it first.
+- **"ES-DE was not found" when detecting folders:** start ES-DE on the handheld once and finish its setup, then click
+  **Auto-detect** again, or pick the folders by hand.
+- **A game is listed as incomplete:** a file is missing on the handheld or has a different size, for example after an
+  interrupted copy. Syncing copies the right file again.
+- **A file isn't shown as a game:** ES-DE doesn't accept that file type for the system. ES-DE wouldn't list it either.
+  If you added the type in ES-DE's `custom_systems/es_systems.xml`, the app uses that too.
+- **ES-DE on the handheld still shows the old games:** make sure **Restart ES-DE on the device after syncing** is on
+  under **Settings › Sync**, or close and reopen ES-DE yourself.
+
+## Command line
+
+`ESDERomManager --device <adb serial>` selects that device as soon as it is online.
+
+## Building and contributing
+
+- [BUILDING.md](BUILDING.md): building from source on Windows, Linux and macOS.
+- [DEVELOPMENT.md](DEVELOPMENT.md): project layout, tests, continuous integration and releases.
 
 ## License
 
 ESDE ROM Manager is free software, licensed under the [GNU General Public License v3.0](LICENSE).
+
+ESDE ROM Manager is not affiliated with the ES-DE project.
+
+## A note on AI
+
+This project was built with extensive help from [Claude Code](https://claude.com/claude-code).

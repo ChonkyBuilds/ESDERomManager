@@ -1,6 +1,7 @@
 # CLAUDE.md
 
-This file guides Claude sessions on this repository. User-facing documentation is in README.md.
+This file guides Claude sessions on this repository. User documentation is in README.md, build instructions in
+BUILDING.md, and the project layout, CI and releases in DEVELOPMENT.md.
 
 ## What this is
 
@@ -232,8 +233,8 @@ tested. The app target adds the UI. Keep new non-UI logic in `erm_core` with a t
 - **Comments** explain *why*, or a non-obvious format detail. Keep them short.
 - **User-facing text** is plain and sentence-case ("Sync to device", "Device folders"). Settings paths are written
   `Settings › Sync`.
-- **Feature work:** update README.md when a user-visible feature changes. Add or extend tests for planner, parser or
-  format changes.
+- **Feature work:** update README.md when a user-visible feature changes, and BUILDING.md or DEVELOPMENT.md for
+  build, layout, CI or release changes. Add or extend tests for planner, parser or format changes.
 
 ## Testing against a device
 
