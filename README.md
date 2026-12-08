@@ -89,6 +89,8 @@ ESDE ROM Manager runs on Windows, Linux and macOS. It is free software under the
   - **Wireless debugging**, to connect over Wi-Fi, or
   - **USB debugging**, to connect with a cable.
 - The handheld and the computer on the **same Wi-Fi network**, for wireless connections.
+- The handheld **paired with the computer**, once. See
+  [Pair the handheld with your computer](#2-pair-the-handheld-with-your-computer-first-time-only).
 - **Windows and USB only:** some devices need their maker's USB driver before adb can see them. If the device doesn't
   appear over USB, install the driver from the manufacturer's website (for Google devices, the
   [Google USB Driver](https://developer.android.com/studio/run/win-usb)), or use wireless debugging instead.
@@ -123,29 +125,42 @@ On first start, the app asks for:
 
 You can change these later under **Library › Library folders...**. After a scan the list shows every game.
 
-### 2. Connect the handheld
+### 2. Pair the handheld with your computer (first time only)
 
-Click **Connect...** in the toolbar.
+A handheld has to be paired with a computer once before it can connect. After that, skip to the next step.
 
 **Over Wi-Fi (wireless debugging):**
 
-1. On the handheld, open **Developer options › Wireless debugging**.
-2. The first time only, pair it: tap **Pair device with pairing code** on the handheld. In the app, enter the
-   address and the six-digit code it shows and click **Pair**. The handheld also appears under **Discovered on the
-   network**, and double-clicking it fills in the address.
-3. Connect: enter the address shown on the main **Wireless debugging** screen (`192.168.1.20:37000`, say) and click
-   **Connect**, or double-click the device under **Discovered on the network**.
+1. Click **Connect...** in the toolbar.
+2. On the handheld, open **Developer options › Wireless debugging** and tap **Pair device with pairing code**. It
+   shows an address and a six-digit code.
+3. In the app, under **Pair a new device**, enter that address and code and click **Pair**. The handheld also
+   appears under **Discovered on the network** while the pairing code is shown, and double-clicking it fills in the
+   address.
 
-The port changes every time wireless debugging is turned on, so use the address currently shown. Next time, the
-paired device usually shows up in the list and connects with a double-click.
+**Over USB:** plug the handheld in with **USB debugging** turned on. An **Allow USB debugging?** prompt appears on
+its screen: tick **Always allow from this computer** and tap **Allow**.
 
-**Over USB:** plug the handheld in with **USB debugging** turned on, and accept the **Allow USB debugging?** prompt
-on its screen. It appears in the device list by itself.
+### 3. Connect the handheld
+
+Click **Connect...** in the toolbar.
+
+**Over Wi-Fi:** turn on **Developer options › Wireless debugging** on the handheld. It usually shows up under
+**Discovered on the network** after a moment: double-click it to connect. Otherwise, enter the address shown on the
+main **Wireless debugging** screen (`192.168.1.20:37000`, say) and click **Connect**. The port changes every time
+wireless debugging is turned on, so use the address currently shown.
+
+> **Tip:** to turn wireless debugging on without digging through the settings, open **Developer options › Quick
+> settings developer tiles** and turn on **Wireless debugging**. Then add the new tile to the quick settings panel
+> (pull down from the top of the screen and tap the pencil icon to edit it). Tap the tile to turn wireless debugging
+> on or off, and long-press it to open the **Wireless debugging** screen with the current address.
+
+**Over USB:** plug the handheld in with **USB debugging** turned on. It appears in the device list by itself.
 
 Then choose the device: select it in the list and click **Use this device**, or pick it later from the **Device**
 list in the toolbar. The app never picks a device by itself, even when only one is connected.
 
-### 3. Set the device folders
+### 4. Set the device folders
 
 The first time you use a handheld, the **Device folders** window opens. Click **Auto-detect** to find ES-DE's folder
 and its ROM folder on the device, or browse to them:
@@ -157,7 +172,7 @@ and its ROM folder on the device, or browse to them:
 
 The choice is remembered for each handheld. You can change it under **Device › Device folders...**.
 
-### 4. Tick and sync
+### 5. Tick and sync
 
 The app reads what is on the handheld and ticks every game that is already there.
 
@@ -202,8 +217,16 @@ Select a custom collection in the sidebar. An **Include** column appears next to
 it to the collection, untick it to remove it. Right-clicking games also offers **Add to collection** and **Remove
 from collection**.
 
-A sync saves the collections on both sides. The computer keeps the full list. The handheld gets only the games that
-are on it, and the collection is turned on in ES-DE there.
+Each collection is a merge of the computer's and the handheld's copies: the list shows every game that is in it on
+either side. So a game you add to a collection here, or in ES-DE on the handheld, ends up in that collection on both
+sides after the next sync. Removing a game from a collection here removes it on both sides too.
+
+A sync saves the collections on both sides:
+
+- The computer gets the full list, including games that aren't on the handheld and games that were only added on
+  the handheld. The collection files in the computer's ES-DE folder are updated, so ES-DE on the computer sees the
+  changes as well.
+- The handheld gets only the games that are on it after the sync, and the collection is turned on in ES-DE there.
 
 ### Comparing media
 
@@ -269,10 +292,6 @@ The app's own settings are stored in `ESDERomManager.ini`, in `%APPDATA%\ESDERom
   **Settings › Library**. Remove it from the list to sync it.
 - **ES-DE on the handheld still shows the old games:** make sure **Restart ES-DE on the device after syncing** is on
   under **Settings › Sync**, or close and reopen ES-DE yourself.
-
-## Command line
-
-`ESDERomManager --device <adb serial>` selects that device as soon as it is online.
 
 ## Building and contributing
 
